@@ -9,6 +9,12 @@ public sealed class CliOptions
     /// <summary>Local .mrpack path for testing before Cloudflare is set up.</summary>
     public string? TestMrpack { get; private set; }
 
+    /// <summary>Re-apply the pack even when the installed version matches.</summary>
+    public bool ForceSync { get; private set; }
+
+    /// <summary>Re-run the Minecraft, Fabric and Java install even when it is already installed.</summary>
+    public bool Repair { get; private set; }
+
     public string[] RawArgs { get; private set; } = Array.Empty<string>();
 
     public static CliOptions Parse(string[] args)
@@ -20,6 +26,14 @@ public sealed class CliOptions
             if (a.Equals("--change-name", StringComparison.OrdinalIgnoreCase))
             {
                 o.ChangeName = true;
+            }
+            else if (a.Equals("--force-sync", StringComparison.OrdinalIgnoreCase))
+            {
+                o.ForceSync = true;
+            }
+            else if (a.Equals("--repair", StringComparison.OrdinalIgnoreCase))
+            {
+                o.Repair = true;
             }
             else if (a.Equals("--test-mrpack", StringComparison.OrdinalIgnoreCase))
             {

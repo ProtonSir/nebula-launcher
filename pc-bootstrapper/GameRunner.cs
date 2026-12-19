@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.Http;
+using System.Net.Sockets;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Installers;
@@ -7,9 +9,14 @@ using CmlLib.Core.ProcessBuilder;
 
 namespace PvPPractice;
 
+public sealed record InstallOutcome(string VersionName, bool InstalledNow);
+
 /// <summary>Installs Minecraft + Fabric + Java with CmlLib.Core and starts the game offline.</summary>
 public sealed class GameRunner
 {
+    private const int InstallAttempts = 4;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
+
     private readonly MinecraftPath _path = new(AppPaths.GameDir);
     private readonly MinecraftLauncher _launcher;
 
@@ -19,16 +26,51 @@ public sealed class GameRunner
         _launcher = new MinecraftLauncher(parameters);
     }
 
-    public async Task<string> InstallAsync(SyncResult pack, IProgress<ProgressUpdate> progress, CancellationToken ct)
+    public static string ExpectedVersionName(SyncResult pack) =>
+        $"fabric-loader-{pack.FabricLoaderVersion}-{pack.MinecraftVersion}";
+
+    private static bool GameFilesExist(SyncResult pack)
+    {
+        string versionName = ExpectedVersionName(pack);
+        string versionJson = Path.Combine(AppPaths.GameDir, "versions", versionName, versionName + ".json");
+        if (!File.Exists(versionJson))
+            return false;
+
+        string runtimeDir = Path.Combine(AppPaths.GameDir, "runtime");
+        if (!Directory.Exists(runtimeDir))
+            return false;
+
+        try
+        {
+            return Directory.EnumerateFiles(runtimeDir, "javaw.exe", SearchOption.AllDirectories).Any()
+                || Directory.EnumerateFiles(runtimeDir, "java.exe", SearchOption.AllDirectories).Any();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not check Java runtime: " + ex.Message);
+            return false;
+        }
+    }
+
+    public async Task<InstallOutcome> InstallAsync(
+        SyncResult pack,
+        LauncherConfig config,
+        bool repair,
+        IProgress<ProgressUpdate> progress,
+        CancellationToken ct)
     {
         Directory.CreateDirectory(AppPaths.GameDir);
 
-        var fabricInstaller = new FabricInstaller(Net.Client);
-        progress.Report(new ProgressUpdate($"Installing Fabric {pack.FabricLoaderVersion}...", null));
-        string versionName = await fabricInstaller.Install(pack.MinecraftVersion, pack.FabricLoaderVersion, _path);
-        Log.Info("Fabric version profile: " + versionName);
-
-        progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files...", 0));
+        if (!repair
+            && string.Equals(config.InstalledMcVersion, pack.MinecraftVersion, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(config.InstalledFabricVersion, pack.FabricLoaderVersion, StringComparison.OrdinalIgnoreCase)
+            && GameFilesExist(pack))
+        {
+            string existingName = ExpectedVersionName(pack);
+            Log.Info($"Game install skipped: Minecraft {pack.MinecraftVersion}, Fabric {pack.FabricLoaderVersion}, profile and Java runtime already installed.");
+            progress.Report(new ProgressUpdate("Game files are ready.", 1));
+            return new InstallOutcome(existingName, false);
+        }
 
         var fileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
         {
@@ -44,10 +86,41 @@ public sealed class GameRunner
             progress.Report(new ProgressUpdate($"Downloading game files... {done} / {total} MB", fraction));
         });
 
-        await _launcher.InstallAsync(versionName, fileProgress, byteProgress, ct);
-        Log.Info("Minecraft and Java runtime files are ready.");
-        return versionName;
+        Exception? lastError = null;
+        for (int attempt = 1; attempt <= InstallAttempts; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (attempt > 1)
+                {
+                    progress.Report(new ProgressUpdate($"Connection lost. Retrying game files ({attempt}/{InstallAttempts})...", null));
+                    Log.Info($"Retrying game install, attempt {attempt}/{InstallAttempts}.");
+                    await Task.Delay(RetryDelay, ct);
+                }
+
+                var fabricInstaller = new FabricInstaller(Net.Client);
+                progress.Report(new ProgressUpdate($"Installing Fabric {pack.FabricLoaderVersion}...", null));
+                string versionName = await fabricInstaller.Install(pack.MinecraftVersion, pack.FabricLoaderVersion, _path);
+                Log.Info("Fabric version profile: " + versionName);
+
+                progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files...", 0));
+                await _launcher.InstallAsync(versionName, fileProgress, byteProgress, ct);
+                Log.Info("Minecraft and Java runtime files are ready.");
+                return new InstallOutcome(versionName, true);
+            }
+            catch (Exception ex) when (IsTransient(ex) && !ct.IsCancellationRequested && attempt < InstallAttempts)
+            {
+                lastError = ex;
+                Log.Warn($"Game install attempt {attempt}/{InstallAttempts} failed: {ex.Message}");
+            }
+        }
+
+        throw new IOException("Could not install game files after " + InstallAttempts + " attempts. " + lastError?.Message, lastError);
     }
+
+    private static bool IsTransient(Exception ex) =>
+        ex is IOException or HttpRequestException or SocketException or TaskCanceledException;
 
     public async Task<Process> BuildAndStartAsync(string username, string versionName, int ramMb, CancellationToken ct)
     {

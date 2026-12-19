@@ -294,19 +294,30 @@ public sealed class SplashForm : Form
 
             ManagedState managed = ManagedFilesStore.Load();
             var syncer = new PackSyncer(Net.Client);
-            SyncResult sync = await syncer.SyncAsync(_options.TestMrpack, config, managed, progress, ct);
+            SyncResult sync = await syncer.SyncAsync(_options.TestMrpack, config, managed, _options.ForceSync, progress, ct);
             Log.Info($"Pack ready: {sync.PackVersion} (MC {sync.MinecraftVersion}, Fabric {sync.FabricLoaderVersion}, offline={sync.OfflineFallback})");
 
+            bool configChanged = false;
             if (!string.Equals(config.InstalledPackVersion, sync.PackVersion, StringComparison.Ordinal))
             {
                 config.InstalledPackVersion = sync.PackVersion;
-                ConfigStore.Save(config);
+                configChanged = true;
                 Log.Info("Saved installed_pack_version=" + sync.PackVersion);
             }
+            if (configChanged)
+                ConfigStore.Save(config);
 
             int ramMb = RamCalc.Compute(config.RamMb);
             var game = new GameRunner();
-            string versionName = await game.InstallAsync(sync, progress, ct);
+            InstallOutcome install = await game.InstallAsync(sync, config, _options.Repair, progress, ct);
+            string versionName = install.VersionName;
+            if (install.InstalledNow)
+            {
+                config.InstalledMcVersion = sync.MinecraftVersion;
+                config.InstalledFabricVersion = sync.FabricLoaderVersion;
+                ConfigStore.Save(config);
+                Log.Info($"Saved installed_mc_version={sync.MinecraftVersion}, installed_fabric_version={sync.FabricLoaderVersion}");
+            }
             progress.Report(new ProgressUpdate("Starting Minecraft...", 1));
             System.Diagnostics.Process process = await game.BuildAndStartAsync(config.Username, versionName, ramMb, ct);
             Log.Info("Minecraft process started. PID=" + process.Id);

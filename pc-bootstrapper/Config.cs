@@ -15,6 +15,12 @@ public sealed class LauncherConfig
     /// <summary>0 means auto (50% of system RAM, clamped to 2048..4096 MB).</summary>
     [JsonPropertyName("ram_mb")]
     public int RamMb { get; set; } = 0;
+
+    [JsonPropertyName("installed_mc_version")]
+    public string InstalledMcVersion { get; set; } = "";
+
+    [JsonPropertyName("installed_fabric_version")]
+    public string InstalledFabricVersion { get; set; } = "";
 }
 
 public static class UserName
@@ -39,6 +45,8 @@ public static class ConfigStore
                 {
                     config.Username ??= "";
                     config.InstalledPackVersion ??= "";
+                    config.InstalledMcVersion ??= "";
+                    config.InstalledFabricVersion ??= "";
                     return config;
                 }
             }

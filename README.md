@@ -17,18 +17,24 @@ commits, but this repo now only holds the new launcher.
    in `config.json`.
 3. **Update check:** it fetches
    `https://pvp-practice.pages.dev/launcher/pc-manifest.json`.
+   - If the remote `pack_version` matches `installed_pack_version` and
+     `managed_files.json`, it skips the pack download and override extraction.
    - If the site is unreachable and a pack is already installed, it skips the
      update and starts the installed pack.
    - Otherwise it downloads the `.mrpack`, checks `mrpack_sha256` (when set),
-     downloads the mods from the Modrinth CDN in parallel (max 4, SHA-512/SHA-1
-     checked), extracts `overrides/`, and deletes stale mod/config files that
-     the previous pack version installed.
+     downloads the mods from the Modrinth CDN (max 2 at a time, SHA-512/SHA-1
+     checked, up to 5 retries with resume), extracts `overrides/`, and deletes
+     stale mod/config files that the previous pack version installed.
+   - Mods and the `.mrpack` download to a `.part` file. The file is renamed only
+     after it is complete and its hash is correct.
    - `saves/`, `screenshots/`, `options.txt` and `tiers.txt` are **never**
      written, overwritten or deleted.
 4. **Minecraft setup:** it uses [CmlLib.Core](https://github.com/CmlLib/CmlLib.Core)
    (MIT license) to install the exact Minecraft version, Fabric Loader, game
    files and the Java 21 runtime. Then it starts the game offline with the
-   saved username.
+   saved username. When `installed_mc_version` and `installed_fabric_version` in
+   `config.json` match the pack and the version profile and Java runtime exist,
+   the install step is skipped. Install errors are retried up to 4 times.
 5. **RAM:** `ram_mb` in `config.json` is `0` by default (auto = 50% of system
    RAM, clamped to 2048..4096 MB). Set a positive number to override it.
 6. If Minecraft closes within 10 seconds with a non-zero exit code, the
@@ -41,7 +47,7 @@ All files live in `%AppData%\PvPPractice\`:
 | Path | Purpose |
 | --- | --- |
 | `app\PvPPractice.exe` | Installed launcher |
-| `config.json` | `username`, `installed_pack_version`, `ram_mb` |
+| `config.json` | `username`, `installed_pack_version`, `ram_mb`, `installed_mc_version`, `installed_fabric_version` |
 | `managed_files.json` | Pack version and the files the pack installed (used to clean stale files) |
 | `game\` | Minecraft folder (`mods`, `config`, `saves`, `versions`, `assets`, `libraries`, `runtime`) |
 | `logs\bootstrapper.log` | Timestamped log |
@@ -73,6 +79,8 @@ Use your local pack file before Cloudflare is ready:
   mods from the Modrinth CDN.
 - Add `--change-name` to show the username box again:
   `PvPPractice.exe --change-name`.
+- Add `--force-sync` to apply the pack again even when the version matches.
+- Add `--repair` to re-run the Minecraft, Fabric and Java install.
 
 ## Push a pack update (no exe rebuild)
 

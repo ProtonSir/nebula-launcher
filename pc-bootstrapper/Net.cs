@@ -10,13 +10,14 @@ public static class Net
     {
         var handler = new SocketsHttpHandler
         {
-            ConnectTimeout = TimeSpan.FromSeconds(20),
+            ConnectTimeout = TimeSpan.FromSeconds(30),
             AutomaticDecompression = DecompressionMethods.All,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
         };
         var client = new HttpClient(handler)
         {
-            Timeout = TimeSpan.FromMinutes(30),
+            Timeout = TimeSpan.FromMinutes(15),
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("PvPPracticeLauncher/1.0");
         return client;
