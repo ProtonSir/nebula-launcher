@@ -1,20 +1,25 @@
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo-darkmode.svg">
-  <source media="(prefers-color-scheme: light)" srcset="/program_info/org.prismlauncher.PrismLauncher.logo.svg">
-  <img alt="Prism Launcher" src="/program_info/org.prismlauncher.PrismLauncher.logo.svg" width="40%">
-</picture>
-</p>
+# Nebula Launcher
 
-<p align="center">
-  Prism Launcher is a custom launcher for Minecraft that allows you to easily manage multiple installations of Minecraft at once.<br />
-  <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
-</p>
+Nebula Launcher is a custom launcher for Minecraft. It is a fresh, modern UI on top of the
+Prism Launcher code base.
 
-## Installation
+<img alt="Nebula Launcher placeholder logo" src="/program_info/org.prismlauncher.PrismLauncher.svg" width="96">
 
-- All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).
-- Last build status can be found in the [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) tab (this also includes the pull requests status).
+- Base: [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 12.0.0.
+- Prism Launcher is a fork of [PolyMC](https://github.com/PolyMC/PolyMC), which is a fork of [MultiMC](https://multimc.org).
+- This project is a **modified fork**. It is **not** endorsed by Prism Launcher, PolyMC or MultiMC.
+- License: GPL-3.0-only. See [LICENSE](LICENSE), [COPYING.md](COPYING.md) and [NOTICE](NOTICE).
+- Credits: MultiMC Contributors, PolyMC Contributors and Prism Launcher Contributors.
+
+## Downloads
+
+- Windows builds (.exe and installer) are made by GitHub Actions. Open the **Actions** tab, pick the newest green run, and download the build file.
+- The launcher is in early development. Step 0 keeps all Prism Launcher features with a new name and a placeholder icon.
+
+## Upstream links (Prism Launcher)
+
+- Upstream website: [prismlauncher.org](https://prismlauncher.org).
+- Upstream builds: [PrismLauncher Actions](https://github.com/PrismLauncher/PrismLauncher/actions).
 
 <p align="center">
 <a href="https://repology.org/project/prismlauncher/versions">

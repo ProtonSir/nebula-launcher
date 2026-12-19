@@ -1,0 +1,60 @@
+Nebula Launcher
+===============
+
+Nebula Launcher is a modified fork of Prism Launcher.
+It is based on Prism Launcher 12.0.0, which is a fork of PolyMC,
+which is a fork of MultiMC.
+
+This project is NOT endorsed by, or affiliated with, the Prism Launcher,
+PolyMC or MultiMC projects.
+
+License
+-------
+
+Nebula Launcher is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 (GPL-3.0-only).
+See the LICENSE file for the full license text.
+
+The original code is licensed under GPL-3.0-only. Some parts also carry
+the Apache License 2.0 notice from MultiMC. See COPYING.md for all
+copyright and permission notices, which are kept unchanged.
+
+When you share this software or a changed version of it, you must:
+- keep this NOTICE and the original license notices,
+- license your changed version under GPL-3.0,
+- publish the complete source code of your changed version.
+
+Credits
+-------
+
+We thank and credit:
+- MultiMC Contributors (original launcher, 2012-2021)
+- PolyMC Contributors (fork of MultiMC, 2021-2022)
+- Prism Launcher Contributors (fork of PolyMC, 2022-2026)
+- Nebula Launcher Contributors (changes in this fork, 2026)
+
+The full copyright notices and contributor lists are in COPYING.md,
+launcher/resources/documents/credits.html, and the About window of the
+launcher.
+
+Branding and logos
+------------------
+
+The Prism Launcher name, logo and branding belong to the Prism Launcher
+project and are NOT covered by the GPL-3.0 license. Their license is in
+program_info/LICENSE (CC BY-SA 4.0). Nebula Launcher uses its own
+placeholder name and icon. Any remaining Prism Launcher artwork stays
+under CC BY-SA 4.0 and is listed here for attribution.
+
+The Nebula Launcher placeholder icon (program_info/
+org.prismlauncher.PrismLauncher.svg, prismlauncher.ico and
+org.prismlauncher.PrismLauncher_256.png) is a temporary design and is
+licensed under GPL-3.0-only.
+
+Source code
+-----------
+
+The source code of this modified version is published in a public
+repository under GPL-3.0-only, as the license requires.
+Upstream source: https://github.com/PrismLauncher/PrismLauncher

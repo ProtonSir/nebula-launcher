@@ -1,3 +1,27 @@
+## Nebula Launcher (modified fork)
+
+     Nebula Launcher - Minecraft Launcher
+     Copyright (C) 2026 Nebula Launcher Contributors
+
+     This is a modified fork of Prism Launcher 12.0.0.
+     It is NOT endorsed by Prism Launcher, PolyMC or MultiMC.
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, version 3.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+     The notices below belong to the upstream projects and are kept
+     unchanged: Prism Launcher Contributors, PolyMC Contributors and
+     MultiMC Contributors. See also the NOTICE file.
+
 ## Prism Launcher
 
      Prism Launcher - Minecraft Launcher
