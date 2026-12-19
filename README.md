@@ -1,121 +1,112 @@
-# Nebula Launcher
+# PvP Practice Launcher
 
-Nebula Launcher is a custom launcher for Minecraft. It is a fresh, modern UI on top of the
-Prism Launcher code base.
+A small Windows launcher for the **PVP Practice** modpack. One `PvPPractice.exe`.
+No Microsoft account is needed. Players type a username, press **Play**, and the
+game starts.
 
-<img alt="Nebula Launcher placeholder logo" src="/program_info/org.prismlauncher.PrismLauncher.svg" width="96">
+The old Prism Launcher fork was removed from this repo. It is still in old git
+commits, but this repo now only holds the new launcher.
 
-- Base: [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 12.0.0.
-- Prism Launcher is a fork of [PolyMC](https://github.com/PolyMC/PolyMC), which is a fork of [MultiMC](https://multimc.org).
-- This project is a **modified fork**. It is **not** endorsed by Prism Launcher, PolyMC or MultiMC.
-- License: GPL-3.0-only. See [LICENSE](LICENSE), [COPYING.md](COPYING.md) and [NOTICE](NOTICE).
-- Credits: MultiMC Contributors, PolyMC Contributors and Prism Launcher Contributors.
+## How it works
 
-## Downloads
+1. **Self-install:** on the first run, the exe copies itself to
+   `%AppData%\PvPPractice\app\PvPPractice.exe`. It also creates a Desktop
+   shortcut and a Start Menu shortcut (`PvP Practice`).
+2. **Splash window:** a small dark window (420x240). On the first run it asks
+   for a Minecraft username (3-16 letters, numbers or `_`). It saves the name
+   in `config.json`.
+3. **Update check:** it fetches
+   `https://pvp-practice.pages.dev/launcher/pc-manifest.json`.
+   - If the site is unreachable and a pack is already installed, it skips the
+     update and starts the installed pack.
+   - Otherwise it downloads the `.mrpack`, checks `mrpack_sha256` (when set),
+     downloads the mods from the Modrinth CDN in parallel (max 4, SHA-512/SHA-1
+     checked), extracts `overrides/`, and deletes stale mod/config files that
+     the previous pack version installed.
+   - `saves/`, `screenshots/`, `options.txt` and `tiers.txt` are **never**
+     written, overwritten or deleted.
+4. **Minecraft setup:** it uses [CmlLib.Core](https://github.com/CmlLib/CmlLib.Core)
+   (MIT license) to install the exact Minecraft version, Fabric Loader, game
+   files and the Java 21 runtime. Then it starts the game offline with the
+   saved username.
+5. **RAM:** `ram_mb` in `config.json` is `0` by default (auto = 50% of system
+   RAM, clamped to 2048..4096 MB). Set a positive number to override it.
+6. If Minecraft closes within 10 seconds with a non-zero exit code, the
+   launcher shows an error box that points to the log file.
 
-- Windows builds (.exe and installer) are made by GitHub Actions. Open the **Actions** tab, pick the newest green run, and download the build file.
-- The launcher is in early development. Step 0 keeps all Prism Launcher features with a new name and a placeholder icon.
+## Files written by the launcher
 
-## Upstream links (Prism Launcher)
+All files live in `%AppData%\PvPPractice\`:
 
-- Upstream website: [prismlauncher.org](https://prismlauncher.org).
-- Upstream builds: [PrismLauncher Actions](https://github.com/PrismLauncher/PrismLauncher/actions).
+| Path | Purpose |
+| --- | --- |
+| `app\PvPPractice.exe` | Installed launcher |
+| `config.json` | `username`, `installed_pack_version`, `ram_mb` |
+| `managed_files.json` | Pack version and the files the pack installed (used to clean stale files) |
+| `game\` | Minecraft folder (`mods`, `config`, `saves`, `versions`, `assets`, `libraries`, `runtime`) |
+| `logs\bootstrapper.log` | Timestamped log |
 
-<p align="center">
-<a href="https://repology.org/project/prismlauncher/versions">
-    <img src="https://repology.org/badge/vertical-allrepos/prismlauncher.svg?columns=3" alt="Packaging status">
-</a>
-</p>
+## Build locally
 
-### Development Builds
+Needs the .NET 8 SDK on Windows.
 
-Please understand that these builds are not intended for most users. There may be bugs, and other instabilities. You have been warned.
+```powershell
+dotnet publish pc-bootstrapper/PvPPractice.csproj -c Release -r win-x64 --self-contained true -o publish
+```
 
-There are development builds available through:
+The result is `publish\PvPPractice.exe` (single file, self-contained).
 
-- [GitHub Actions](https://github.com/PrismLauncher/PrismLauncher/actions) (includes builds from pull requests opened by contributors)
-- [nightly.link](https://prismlauncher.org/nightly) (this will always point only to the latest version of develop)
+GitHub Actions also builds it: `.github/workflows/build-pc.yml` runs on every
+push to `main` that changes `pc-bootstrapper/` and uploads the artifact
+`PvPPractice-win-x64` (`PvPPractice.exe`).
 
-These have debug information in the binaries, so their file sizes are relatively larger.
+## Test locally with a .mrpack file
 
-Prebuilt Development builds are provided for **Linux**, **Windows** and **macOS**.
+Use your local pack file before Cloudflare is ready:
 
-On Linux, we also offer our own [Flatpak nightly repository](https://github.com/PrismLauncher/flatpak). Most software centers are able to install it by opening [this link](https://flatpak.prismlauncher.org/prismlauncher-nightly.flatpakref).
+```powershell
+.\publish\PvPPractice.exe --test-mrpack "C:\Users\lenovo\Downloads\freebuff\PVP-Practice-7.5.4-PC.mrpack"
+```
 
-## Community & Support
+- With `--test-mrpack`, the launcher does not call `pc-manifest.json`. It reads
+  the Minecraft and Fabric versions from the `.mrpack` itself and downloads the
+  mods from the Modrinth CDN.
+- Add `--change-name` to show the username box again:
+  `PvPPractice.exe --change-name`.
 
-Feel free to create a GitHub issue if you find a bug or want to suggest a new feature. We have multiple community spaces where other community members can help you:
+## Push a pack update (no exe rebuild)
 
-- **Our Discord server:**
+The exe reads `pc-manifest.json` every time it starts. To ship a new pack:
 
-[![Prism Launcher Discord server](https://discordapp.com/api/guilds/1031648380885147709/widget.png?style=banner3)](https://prismlauncher.org/discord)
+1. Upload the new `.mrpack` to Cloudflare Pages (or R2) at
+   `https://pvp-practice.pages.dev/downloads/PVP-Practice-<version>-PC.mrpack`.
+2. Edit `manifest/pc-manifest.json`:
 
-- **Our Matrix space:**
+   ```json
+   {
+     "pack_version": "7.5.5",
+     "minecraft_version": "1.21.11",
+     "fabric_loader_version": "0.20.1",
+     "mrpack_url": "https://pvp-practice.pages.dev/downloads/PVP-Practice-7.5.5-PC.mrpack",
+     "mrpack_sha256": ""
+   }
+   ```
 
-[![Prism Launcher Space](https://img.shields.io/matrix/prismlauncher:matrix.org?style=for-the-badge&label=Matrix%20Space&logo=matrix&color=purple)](https://prismlauncher.org/matrix)
+   `mrpack_sha256` is optional. To fill it, run
+   `Get-FileHash .\PVP-Practice-7.5.5-PC.mrpack -Algorithm SHA256` in PowerShell
+   and paste the hash (hex string).
+3. Upload it as `launcher/pc-manifest.json` on Cloudflare Pages, so it is served
+   at `https://pvp-practice.pages.dev/launcher/pc-manifest.json`.
 
-- **Our Subreddit:**
+Players just open the launcher again. It downloads only the changed mods and
+removes old managed files. Saved worlds, screenshots, `options.txt` and
+`tiers.txt` stay as they are.
 
-[![r/PrismLauncher](https://img.shields.io/reddit/subreddit-subscribers/prismlauncher?style=for-the-badge&logo=reddit)](https://prismlauncher.org/reddit)
+## Notes
 
-## Translations
-
-The translation effort for Prism Launcher is hosted on [Weblate](https://hosted.weblate.org/projects/prismlauncher/launcher/) and information about translating Prism Launcher is available at <https://github.com/PrismLauncher/Translations>.
-
-## Building
-
-If you want to build Prism Launcher yourself, check the [build instructions](https://prismlauncher.org/wiki/development/build-instructions).
-
-## Sponsors & Partners
-
-We thank all the wonderful backers over at Open Collective! Support Prism Launcher by [becoming a backer](https://opencollective.com/prismlauncher).
-
-[![OpenCollective Backers](https://opencollective.com/prismlauncher/backers.svg?width=890&limit=1000)](https://opencollective.com/prismlauncher#backers)
-
-Thanks to JetBrains for providing us a few licenses for all their products, as part of their [Open Source program](https://www.jetbrains.com/opensource/).
-
-<a href="https://jb.gg/OpenSource">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.jetbrains.com/company/brand/img/logo_jb_dos_4.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg">
-  <img alt="JetBrains logo" src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" width="40%">
-</picture>
-</a>
-
-Thanks to Weblate for hosting our translation efforts.
-
-<a href="https://hosted.weblate.org/engage/prismlauncher/">
-<img src="https://hosted.weblate.org/widgets/prismlauncher/-/open-graph.png" alt="Translation status" width="300" />
-</a>
-
-Thanks to Netlify for providing us their excellent web services, as part of their [Open Source program](https://www.netlify.com/open-source/).
-
-<a href="https://www.netlify.com"> <img src="https://www.netlify.com/v3/img/components/netlify-color-accent.svg" alt="Deploys by Netlify" /> </a>
-
-Thanks to the awesome people over at [MacStadium](https://www.macstadium.com/), for providing M1-Macs for development purposes!
-
-<a href="https://www.macstadium.com"><img src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" alt="Powered by MacStadium" width="300"></a>
-
-## Forking/Redistributing/Custom builds policy
-
-You are free to fork, redistribute and provide custom builds as long as you follow the terms of the [license](LICENSE) (this is a legal responsibility), and if you made code changes rather than just packaging a custom build, please do the following as a basic courtesy:
-
-- Make it clear that your fork is not Prism Launcher and is not endorsed by or affiliated with the Prism Launcher project (<https://prismlauncher.org>).
-- Go through [CMakeLists.txt](CMakeLists.txt) and change Prism Launcher's API keys to your own or set them to empty strings (`""`) to disable them (this way the program will still compile but the functionality requiring those keys will be disabled).
-
-If you have any questions or want any clarification on the above conditions please make an issue and ask us.
-
-If you are just building Prism Launcher for your distribution, please make sure to set the `Launcher_BUILD_PLATFORM` to a slug representing your distribution. Examples are `archlinux`, `fedora` and `nixpkgs`.
-
-Note that if you build this software without removing the provided API keys in [CMakeLists.txt](CMakeLists.txt) you are accepting the following terms and conditions:
-
-- [Microsoft Identity Platform Terms of Use](https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use)
-- [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions)
-
-If you do not agree with these terms and conditions, then remove the associated API keys from the [CMakeLists.txt](CMakeLists.txt) file by setting them to an empty string (`""`).
-
-## License [![https://github.com/PrismLauncher/PrismLauncher/blob/develop/LICENSE](https://img.shields.io/github/license/PrismLauncher/PrismLauncher?label=License&logo=gnu&color=C4282D)](LICENSE)
-
-All launcher code is available under the GPL-3.0-only license.
-
-The logo and related assets are under the CC BY-SA 4.0 license.
+- Mods are not bundled in the exe. They are downloaded at runtime from their
+  official Modrinth CDN URLs. Only the small `.mrpack` (mod index, the
+  PVP-Practice jar and config overrides) is hosted on Cloudflare.
+- `pc-bootstrapper/Assets/app.ico` is a placeholder icon. Replace it with the
+  final `.ico` and rebuild.
+- The PVP-Practice mod creates the single-player lobby/world on first join.

@@ -1,0 +1,37 @@
+name: Build PC Bootstrapper
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pc-bootstrapper/**'
+      - '.github/workflows/build-pc.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish PvPPractice.exe
+        run: dotnet publish pc-bootstrapper/PvPPractice.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: List output
+        shell: pwsh
+        run: Get-ChildItem publish | Select-Object Name, Length
+
+      - name: Upload PvPPractice.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: PvPPractice-win-x64
+          path: publish/PvPPractice.exe
+          if-no-files-found: error
