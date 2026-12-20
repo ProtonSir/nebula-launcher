@@ -152,21 +152,13 @@ public sealed class MainForm : Form
         try
         {
             Region? oldRegion = Region;
-            if (WindowState == FormWindowState.Maximized)
+            // Let Windows 11 DWM handle smooth anti-aliased rounded corners and native 3D drop shadow
+            // instead of a hard-cut CreateRoundRectRgn (which looks flat and aliased in windowed mode).
+            if (oldRegion != null)
             {
-                // Crisp edge-to-edge maximized window above the taskbar.
                 Region = null;
+                oldRegion.Dispose();
             }
-            else if (Width > 0 && Height > 0)
-            {
-                // Outer launcher corners rounder (24px logical) than inner cards (16px) for a cohesive frame.
-                double scale = Math.Max(1.0, DeviceDpi / 96.0);
-                int r = (int)Math.Round(24 * scale);
-                IntPtr hrgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, r * 2, r * 2);
-                Region = Region.FromHrgn(hrgn);
-                DeleteObject(hrgn);
-            }
-            oldRegion?.Dispose();
         }
         catch { }
     }
@@ -202,11 +194,11 @@ public sealed class MainForm : Form
             // DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Windows 10 2004+ / Windows 11, 19 on older builds)
             if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
                 DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
-            // DWMWA_WINDOW_CORNER_PREFERENCE (33): 1 = DWMWCP_DONOTROUND (let our custom 24px Region match UI cards cleanly)
-            int cornerPref = 1;
+            // DWMWA_WINDOW_CORNER_PREFERENCE (33): 2 = DWMWCP_ROUND (smooth anti-aliased corners + native 3D drop shadow)
+            int cornerPref = 2;
             DwmSetWindowAttribute(Handle, 33, ref cornerPref, sizeof(int));
-            // DWMWA_BORDER_COLOR (34): match dark launcher frame (#090c15) to avoid a harsh light top strip in windowed mode
-            int borderColor = 0x00150C09;
+            // DWMWA_BORDER_COLOR (34): subtle metallic steel rim (#38455e in 0x00BBGGRR) for 3D depth in windowed mode
+            int borderColor = 0x005E4538;
             DwmSetWindowAttribute(Handle, 34, ref borderColor, sizeof(int));
             // DWMWA_CAPTION_COLOR (35): matches #090c15 launcher header seamlessly
             int captionColor = 0x00150C09; // 0x00BBGGRR -> #090c15

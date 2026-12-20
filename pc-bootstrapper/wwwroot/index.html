@@ -493,7 +493,7 @@
   <div id="pvpCursorDot"></div>
 
   <!-- Main Launcher Shell (Full-Width Desktop App Frame: 1080p / 1440p / 4K / 8K) -->
-  <div class="flex-1 flex flex-col w-full h-full min-h-0 overflow-hidden select-none">
+  <div id="launcherShell" class="flex-1 flex flex-col w-full h-full min-h-0 overflow-hidden select-none" style="box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(255,255,255,0.06);">
 
     <!-- Top Integrated Custom Titlebar + Navbar (Pinned — Never Scrolls Away) -->
     <header id="appHeader" class="relative z-30 h-16 pl-5 pr-3 lg:pl-7 lg:pr-4 bg-[#090c15]/94 backdrop-blur-md border-b border-white/10 grid grid-cols-[1fr_auto_1fr] items-center gap-4 shrink-0">
@@ -904,7 +904,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-12 gap-4 h-[calc(100vh-176px)] min-h-[465px]">
+        <div class="grid grid-cols-12 gap-4 h-[calc(100vh-176px)] min-h-[420px]">
           <div class="col-span-7 min-w-0 pvp-card flex flex-col min-h-0 overflow-hidden">
             <div class="px-4 pt-2.5 pb-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 flex-wrap">
               <!-- Level 1: Underline Primary Tabs (Skins | Capes) -->
@@ -953,26 +953,26 @@
             </div>
           </div>
 
-          <div class="col-span-5 min-w-0 pvp-card p-4 flex flex-col items-center justify-center text-center min-h-0">
-            <div class="text-[11px] text-[#8f9bb3] uppercase tracking-wider font-bold mb-2">Live Preview (Drag to Rotate)</div>
-            <div id="looksPreviewBox" class="p-2.5 rounded-2xl bg-[#070a12]/90 border border-white/10 mb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-              <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;width:210px;height:276px;cursor:grab"></canvas>
+          <div class="col-span-5 min-w-0 pvp-card p-3 flex flex-col items-center text-center min-h-0 overflow-hidden">
+            <div class="text-[11px] text-[#8f9bb3] uppercase tracking-wider font-bold mb-1.5 shrink-0">Live Preview (Drag to Rotate)</div>
+            <div id="looksPreviewBox" class="flex-1 min-h-[140px] w-full max-w-[260px] flex items-center justify-center p-2 rounded-2xl bg-[#070a12]/90 border border-white/10 mb-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
+              <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;height:100%;max-height:276px;width:auto;max-width:100%;aspect-ratio:3/4;cursor:grab"></canvas>
             </div>
             <!-- Live 3D Animation Presets -->
-            <div id="looksAnimBar" class="flex items-center justify-center gap-1.5 mb-2.5 flex-wrap">
+            <div id="looksAnimBar" class="flex items-center justify-center gap-1.5 mb-2 flex-wrap shrink-0">
               <button type="button" data-looks-anim="idle" class="looks-anim-btn active">Idle</button>
               <button type="button" data-looks-anim="walk" class="looks-anim-btn">Walk</button>
               <button type="button" data-looks-anim="run" class="looks-anim-btn">Run</button>
               <button type="button" data-looks-anim="wave" class="looks-anim-btn">Wave</button>
               <button type="button" data-looks-anim="hit" class="looks-anim-btn">Hit</button>
             </div>
-            <div class="flex items-center gap-2 mb-2 flex-wrap justify-center">
+            <div class="flex items-center gap-2 mb-1.5 flex-wrap justify-center shrink-0">
               <button id="looksFlipBtn" class="px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Front / Back (Cape)</button>
               <button id="looksApplySearchBtn" class="hidden px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Previewed</button>
             </div>
-            <div class="text-sm font-bold text-white leading-tight" id="looksActiveSummary">ProtonSir Crimson &bull; Obsidian Crown</div>
-            <div class="text-[11px] text-[#8f9bb3] mt-0.5" id="looksPreviewNote">Selected skin &amp; cape apply to this account.</div>
-            <button id="looksBackPlayBtn" class="mt-2.5 px-4 py-1.5 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer">Apply &amp; Return to Play</button>
+            <div class="text-sm font-bold text-white leading-tight shrink-0" id="looksActiveSummary">ProtonSir Crimson &bull; Obsidian Crown</div>
+            <div class="text-[11px] text-[#8f9bb3] mt-0.5 shrink-0" id="looksPreviewNote">Selected skin &amp; cape apply to this account.</div>
+            <button id="looksBackPlayBtn" class="mt-2 px-4 py-1.5 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer shrink-0">Apply &amp; Return to Play</button>
           </div>
         </div>
       </section>
