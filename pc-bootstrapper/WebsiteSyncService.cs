@@ -7,6 +7,8 @@ public sealed class LeaderboardEntry
 {
     public int Rank { get; set; }
     public string Name { get; set; } = "";
+    public string Uuid { get; set; } = "";
+    public string Skin { get; set; } = "";
     public int Points { get; set; }
     public string Tier { get; set; } = "";
     public int Streak { get; set; }
@@ -39,6 +41,8 @@ public sealed class ModeRank
 public sealed class PlayerStanding
 {
     public string Name { get; set; } = "";
+    public string Uuid { get; set; } = "";
+    public string Skin { get; set; } = "";
     public int Rank { get; set; }
     public int Points { get; set; }
     public string Tier { get; set; } = "";
@@ -51,6 +55,7 @@ public sealed class FriendEntry
 {
     public string Name { get; set; } = "";
     public string Uuid { get; set; } = "";
+    public string Skin { get; set; } = "";
     public int Points { get; set; }
     public string Tier { get; set; } = "";
     public int Streak { get; set; }
@@ -164,6 +169,8 @@ public sealed class WebsiteSyncService
                         {
                             Rank = GetInt(e, "rank"),
                             Name = GetString(e, "playerName"),
+                            Uuid = GetString(e, "playerUuid"),
+                            Skin = GetString(e, "skin"),
                             Points = GetInt(e, "points"),
                             Tier = GetString(e, "tierName"),
                             Streak = GetInt(e, "currentStreak"),
@@ -211,6 +218,8 @@ public sealed class WebsiteSyncService
                 standing = new PlayerStanding
                 {
                     Name = GetString(e, "playerName"),
+                    Uuid = GetString(e, "playerUuid"),
+                    Skin = GetString(e, "skin"),
                     Rank = GetInt(e, "overallRank"),
                     Points = GetInt(e, "overallPoints"),
                     Tier = GetString(e, "overallRankName"),
@@ -328,6 +337,7 @@ public sealed class WebsiteSyncService
                     {
                         Name = GetString(f, "playerName"),
                         Uuid = GetString(f, "playerUuid"),
+                        Skin = GetString(f, "skin"),
                         Points = GetInt(f, "overallPoints"),
                         Tier = GetString(f, "overallRankName"),
                         Streak = GetInt(f, "currentStreak"),

@@ -1096,11 +1096,12 @@
       playBtn.dataset.locked = 'false';
     }
 
-    // Active account header
+    // Active account header (uses synced website avatar from cached JSON when available)
     var subEl = $('topAccountSub');
     if (acc) {
       $('topAccountName').textContent = acc.name;
-      $('topAvatarInitial').textContent = acc.name.charAt(0).toUpperCase();
+      var myCached = getCachedMyStanding(acc);
+      renderAvatarInto($('topAvatarInitial'), acc.name, myCached && myCached.uuid, myCached && myCached.skin, 64);
       subEl.textContent = acc.googleLinked ? 'Synced with Google' : acc.type.split(' ')[0];
       subEl.className = acc.googleLinked ? 'text-[10px] font-medium text-[#2fc96b]' : 'text-[10px] text-[#8f9bb3]';
       $('topSyncDot').className = acc.googleLinked ? 'w-2 h-2 rounded-full bg-[#2fc96b]' : 'w-2 h-2 rounded-full bg-[#f5b942]';
@@ -1153,7 +1154,8 @@
 
     var ddSub = $('ddAccountSub');
     if (acc) {
-      $('ddAvatarInitial').textContent = acc.name.charAt(0).toUpperCase();
+      var myCachedDd = getCachedMyStanding(acc);
+      renderAvatarInto($('ddAvatarInitial'), acc.name, myCachedDd && myCachedDd.uuid, myCachedDd && myCachedDd.skin, 64);
       $('ddAccountName').textContent = acc.name;
       ddSub.textContent = acc.googleLinked ? 'Synced with Google' : acc.type.split(' ')[0];
       ddSub.className = acc.googleLinked ? 'text-[10px] font-medium text-[#2fc96b] truncate' : 'text-[10px] font-medium text-[#8f9bb3] truncate';
@@ -1242,6 +1244,69 @@
     }
   }
 
+  var SITE_SKIN_RE = /^(f:[A-Za-z0-9_-]{256}|n:[A-Za-z0-9_]{3,16})$/;
+  var SITE_PREMIUM_UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?4[0-9a-f]{3}-?[89ab][0-9a-f]{3}-?[0-9a-f]{12}$/i;
+  var siteFaceCache = {};
+
+  function websiteFaceUrl(skin) {
+    if (siteFaceCache[skin]) return siteFaceCache[skin];
+    try {
+      var b64 = skin.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      var bin = atob(b64);
+      if (bin.length === 192) {
+        var rects = '';
+        for (var i = 0; i < 64; i++) {
+          var r = bin.charCodeAt(i * 3), g = bin.charCodeAt(i * 3 + 1), b = bin.charCodeAt(i * 3 + 2);
+          var hex = ((r << 16) | (g << 8) | b).toString(16);
+          while (hex.length < 6) hex = '0' + hex;
+          rects += '<rect x="' + (i % 8) + '" y="' + ((i / 8) | 0) + '" width="1.02" height="1.02" fill="#' + hex + '"/>';
+        }
+        var svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">' + rects + '</svg>');
+        siteFaceCache[skin] = svg;
+        return svg;
+      }
+    } catch (e) { }
+    return '';
+  }
+
+  function websiteAvatarUrl(name, uuid, skin, size) {
+    var sz = size || 64;
+    var sk = String(skin || '');
+    if (SITE_SKIN_RE.test(sk)) {
+      if (sk.charAt(0) === 'f') { var f = websiteFaceUrl(sk); if (f) return f; }
+      else return 'https://mc-heads.net/avatar/' + encodeURIComponent(sk.slice(2)) + '/' + sz;
+    }
+    var id = SITE_PREMIUM_UUID.test(String(uuid || '')) ? String(uuid).replace(/-/g, '') : (name || '');
+    return id ? ('https://mc-heads.net/avatar/' + encodeURIComponent(id) + '/' + sz) : '';
+  }
+
+  function getCachedMyStanding(acc) {
+    if (!acc) return null;
+    var keys = [state.lbFilter, 'overall', 'today', 'weekly'];
+    for (var i = 0; i < keys.length; i++) {
+      var d = state.lbCache[keys[i]];
+      if (d && d.my && d.my.name && d.my.name.toLowerCase() === acc.name.toLowerCase()) return d.my;
+    }
+    return null;
+  }
+
+  function avatarImgHtml(name, uuid, skin, size, cls) {
+    var url = websiteAvatarUrl(name, uuid, skin, size || 64);
+    var init = esc((name || '?').charAt(0).toUpperCase());
+    if (!url) return init;
+    return '<img src="' + esc(url) + '" alt="' + init + '" class="' + (cls || 'w-full h-full object-cover rounded-[inherit]') + '" style="image-rendering:pixelated" onerror="this.parentNode.textContent=this.alt" />';
+  }
+
+  function renderAvatarInto(el, name, uuid, skin, size) {
+    if (!el) return;
+    var url = websiteAvatarUrl(name, uuid, skin, size || 64);
+    var init = (name || '?').charAt(0).toUpperCase();
+    if (!url) { el.textContent = init; return; }
+    el.classList.add('overflow-hidden');
+    el.innerHTML = avatarImgHtml(name, uuid, skin, size || 64, 'w-full h-full object-cover block');
+  }
+
   function refreshLeaderboard(filter) {
     filter = filter || state.lbFilter;
     if (state.lbCache[filter] || state.lbPending[filter]) return;
@@ -1249,6 +1314,11 @@
     send('getLeaderboard', { filter: filter }).then(function (data) {
       state.lbPending[filter] = false;
       state.lbCache[filter] = data || { status: 'offline', entries: [], my: null };
+      var acc = getActiveAccount();
+      if (acc && data && data.my) {
+        renderAvatarInto($('topAvatarInitial'), acc.name, data.my.uuid, data.my.skin, 64);
+        renderAvatarInto($('ddAvatarInitial'), acc.name, data.my.uuid, data.my.skin, 64);
+      }
       if (filter === state.lbFilter) renderRightPanel();
       else renderLeaderboard();
     }).catch(function () {
@@ -1284,7 +1354,7 @@
         var color = p.rank === 1 ? '#f5b942' : p.rank === 2 ? '#e2e8f0' : p.rank === 3 ? '#f97316' : '#8f9bb3';
         return '<div class="px-3 py-2 rounded-xl bg-[#101624] border ' + (isMe ? 'border-[#e5394f]/70 bg-[#161c2e]' : 'border-[#222c41]') + ' flex items-center justify-between gap-2">' +
           '<div class="flex items-center gap-2.5 min-w-0"><span class="font-display text-sm font-bold w-7 text-center shrink-0" style="color:' + (isMe ? '#e5394f' : color) + '">#' + p.rank + '</span>' +
-          '<div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc((p.name || '?').charAt(0).toUpperCase()) + '</div>' +
+          '<div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(p.name, p.uuid, p.skin, 64) + '</div>' +
           '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(p.name) + ' ' + (isMe ? '<span class="text-[10px] text-[#2fc96b]">(You)</span>' : '') + '</div>' +
           '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (p.streak || 0) + 'd streak</div></div></div>' +
           '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(p.points) + '</span>' +
@@ -1299,7 +1369,7 @@
       pinnedDelta.textContent = my.pointsToNext > 0 ? '+' + fmtNum(my.pointsToNext) + ' pts to #' + fmtNum(Math.max(1, my.rank - 1)) : 'Top 10 is within reach';
       pinnedRow.innerHTML = '<div class="flex items-center gap-2.5 min-w-0">' +
         '<span class="font-display text-sm font-bold text-[#e5394f] shrink-0">#' + fmtNum(my.rank) + '</span>' +
-        '<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/60 flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc(acc.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/60 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(acc.name, my.uuid, my.skin, 64) + '</div>' +
         '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(acc.name) + ' <span class="text-[10px] text-[#2fc96b]">(You)</span></div>' +
         '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (my.streak || 0) + 'd streak &bull; ' + (acc.googleLinked ? 'Ranked' : 'Link Google to save') + '</div></div></div>' +
         '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(my.points) + '</span>' +
@@ -1359,9 +1429,9 @@
 
   function renderProfile(acc) {
     $('profName').textContent = acc.name;
-    $('profAvatar').textContent = acc.name.charAt(0).toUpperCase();
     var data = state.lbCache[state.lbFilter];
-    var my = data && data.my ? data.my : null;
+    var my = (data && data.my) ? data.my : getCachedMyStanding(acc);
+    renderAvatarInto($('profAvatar'), acc.name, my && my.uuid, my && my.skin, 96);
     var rankTitleEl = $('profRankTitle');
     if (rankTitleEl) rankTitleEl.textContent = my ? (my.rankTitle || my.tier || 'Unranked') : 'Unranked';
     var stats = document.querySelectorAll('#rightPanelProfile .grid.grid-cols-3 .font-display');
@@ -1384,8 +1454,8 @@
 
     if (state.friendsTab === 'list') {
       box.innerHTML = state.friends.length ? state.friends.map(function (f) {
-        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(f.name) + '</div>' +
-          '<div class="text-[11px] text-[#8f9bb3]">' + fmtNum(f.points) + ' pts' + (f.tier ? ' &bull; ' + esc(f.tier) : '') + '</div></div>';
+        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0"><div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(f.name, f.uuid, f.skin, 64) + '</div><div class="text-xs font-bold text-white truncate">' + esc(f.name) + '</div></div>' +
+          '<div class="text-[11px] text-[#8f9bb3] shrink-0">' + fmtNum(f.points) + ' pts' + (f.tier ? ' &bull; ' + esc(f.tier) : '') + '</div></div>';
       }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">' + (state.friendsMessage ? esc(state.friendsMessage) : 'No friends synced yet.<br>Link with Google to sync Friends &amp; Rivals from pvp-practice.pages.dev.') + '</div>';
     } else if (state.friendsTab === 'requests') {
       box.innerHTML = state.friendRequests.length ? state.friendRequests.map(function (r) {

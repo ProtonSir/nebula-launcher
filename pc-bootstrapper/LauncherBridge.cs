@@ -843,7 +843,7 @@ public sealed class LauncherBridge : IDisposable
             status = data.Status,
             message = data.Message,
             linked = true,
-            friends = data.Friends.Select(f => new { name = f.Name, points = f.Points, tier = f.Tier, streak = f.Streak }).ToList(),
+            friends = data.Friends.Select(f => new { name = f.Name, uuid = f.Uuid, skin = f.Skin, points = f.Points, tier = f.Tier, streak = f.Streak }).ToList(),
             requests = data.Requests.Select(r => new { name = r.Name, points = r.Points, tier = r.Tier }).ToList(),
         };
     }
@@ -871,6 +871,8 @@ public sealed class LauncherBridge : IDisposable
             {
                 rank = e.Rank,
                 name = e.Name,
+                uuid = e.Uuid,
+                skin = e.Skin,
                 points = e.Points,
                 tier = e.Tier,
                 streak = e.Streak,
@@ -879,6 +881,8 @@ public sealed class LauncherBridge : IDisposable
             {
                 rank = my.Rank,
                 name = active.Name,
+                uuid = my.Uuid,
+                skin = my.Skin,
                 points = my.Points,
                 tier = my.Tier,
                 rankTitle = my.Tier,
