@@ -1269,7 +1269,8 @@
     }
     setToggleDom('toggleCustomCursor', s.customCursor);
     document.body.classList.toggle('custom-cursor-on', !!s.customCursor);
-    if (!s.customCursor) { var d = $('pvpCursorDot'), h = $('pvpCursorHalo'); if (d) d.style.opacity = '0'; if (h) h.style.opacity = '0'; }
+    if (typeof syncRedDotCursor === 'function') syncRedDotCursor(!!s.customCursor);
+    else if (!s.customCursor) { var d = $('pvpCursorDot'), h = $('pvpCursorHalo'); if (d) d.style.opacity = '0'; if (h) h.style.opacity = '0'; }
     setToggleDom('toggleHideChar', s.hideCharacter);
     if ($('browserSelect')) $('browserSelect').value = s.preferredBrowser;
     applyTheme(s.selectedBg);
@@ -4215,14 +4216,12 @@
     bind('resHeight', 'change', function (e) {
       send('setSetting', { key: 'resHeight', value: Number(e.target.value) || 720 }).catch(function (err) { showToast(err.message, true); });
     });
-    bind('toggleCustomCursor', 'click', function () {
+    bind('toggleCustomCursor', 'click', function (e) {
       state.settings.customCursor = !state.settings.customCursor;
       setToggleDom('toggleCustomCursor', state.settings.customCursor);
       document.body.classList.toggle('custom-cursor-on', state.settings.customCursor);
-      if (!state.settings.customCursor) {
-        $('pvpCursorDot').style.opacity = '0';
-        $('pvpCursorHalo').style.opacity = '0';
-        document.querySelectorAll('.pvp-cursor-spark').forEach(function (s) { s.style.opacity = '0'; });
+      if (typeof syncRedDotCursor === 'function') {
+        syncRedDotCursor(state.settings.customCursor, e && e.clientX, e && e.clientY);
       }
       send('setSetting', { key: 'customCursor', value: state.settings.customCursor }).catch(function (err) { showToast(err.message, true); });
     });
@@ -4334,6 +4333,8 @@
 
   // ------------------------------------------------------------------ glowing red-dot cursor (locked design)
 
+  var syncRedDotCursor = null;
+
   function initRedDotCursor() {
     var dot = $('pvpCursorDot');
     var halo = $('pvpCursorHalo');
@@ -4370,10 +4371,41 @@
       else rafId = null;
     }
 
+    function clearCursorSparks() {
+      visible = false;
+      dot.style.opacity = '0';
+      halo.style.opacity = '0';
+      halo.classList.remove('is-hover');
+      for (var i = 0; i < POOL; i++) { sparks[i].life = 0; sparks[i].el.style.opacity = '0'; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    syncRedDotCursor = function (enabled, clientX, clientY) {
+      if (!enabled) {
+        clearCursorSparks();
+        return;
+      }
+      var hasPos = typeof clientX === 'number' && typeof clientY === 'number' && (clientX > 0 || clientY > 0);
+      if (hasPos) {
+        mx = clientX; my = clientY;
+        hx = clientX; hy = clientY;
+        lastSpawnX = clientX; lastSpawnY = clientY;
+        dot.style.transform = 'translate3d(' + mx + 'px, ' + my + 'px, 0)';
+        halo.style.transform = 'translate3d(' + hx + 'px, ' + hy + 'px, 0)';
+        visible = true;
+        dot.style.opacity = '1';
+        halo.style.opacity = '1';
+      } else {
+        visible = false;
+      }
+    };
+
     window.addEventListener('pointermove', function (e) {
       if (!state.settings.customCursor) return;
       mx = e.clientX; my = e.clientY;
-      if (!visible) { visible = true; hx = mx; hy = my; dot.style.opacity = '1'; halo.style.opacity = '1'; }
+      if (!visible) { visible = true; hx = mx; hy = my; }
+      dot.style.opacity = '1';
+      halo.style.opacity = '1';
       dot.style.transform = 'translate3d(' + mx + 'px, ' + my + 'px, 0)';
       var isInteractive = !!(e.target && e.target.closest && e.target.closest('button, a, input, select, label, .carousel-item'));
       halo.classList.toggle('is-hover', isInteractive);
@@ -4389,13 +4421,6 @@
       if (!rafId) rafId = requestAnimationFrame(tick);
     }, { passive: true });
 
-    function clearCursorSparks() {
-      visible = false;
-      dot.style.opacity = '0';
-      halo.style.opacity = '0';
-      for (var i = 0; i < POOL; i++) { sparks[i].life = 0; sparks[i].el.style.opacity = '0'; }
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-    }
     document.addEventListener('mouseleave', clearCursorSparks);
     window.addEventListener('blur', clearCursorSparks);
   }
