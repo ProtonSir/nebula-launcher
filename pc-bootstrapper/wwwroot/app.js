@@ -2351,7 +2351,8 @@
       return;
     }
 
-    var catTag = state.modCategory === 'resourcepacks' ? '1.21.x Pack' : (state.modCategory === 'shaders' ? 'Iris Shader' : 'Fabric 1.21.11');
+    var mcVer = state.mcVersion || '1.21.11';
+    var catTag = state.modCategory === 'resourcepacks' ? (mcVer + ' Pack') : (state.modCategory === 'shaders' ? (mcVer + ' Iris') : ('Fabric ' + mcVer));
     grid.innerHTML = items.map(function (m) {
       var fallbackIcon = makeFallbackHeadUrl(m.name || 'M');
       var iconSrc = m.icon ? esc(m.icon) : fallbackIcon;

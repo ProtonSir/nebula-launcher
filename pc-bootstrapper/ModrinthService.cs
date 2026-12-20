@@ -53,13 +53,24 @@ public sealed class ModrinthService
     private const string ApiBase = "https://api.modrinth.com/v2";
     public const string GameVersion = "1.21.11";
     public const string Loader = "fabric";
-    private static readonly string[] ResourcePackVersions = { "1.21.11", "1.21.10", "1.21.8", "1.21.4", "1.21" };
 
     private readonly HttpClient _http;
 
     public ModrinthService(HttpClient http)
     {
         _http = http;
+    }
+
+    /// <summary>Returns the exact installed modpack Minecraft version (defaults to 1.21.11).</summary>
+    private static string GetTargetGameVersion()
+    {
+        try
+        {
+            string mv = ManagedFilesStore.Load().MinecraftVersion;
+            if (!string.IsNullOrWhiteSpace(mv)) return mv.Trim();
+        }
+        catch { }
+        return GameVersion;
     }
 
     private static string NormalizeCategory(string category) => category switch
@@ -72,22 +83,24 @@ public sealed class ModrinthService
     public async Task<List<ModrinthHit>> SearchAsync(string query, string category, CancellationToken ct)
     {
         category = NormalizeCategory(category);
+        string mcVersion = GetTargetGameVersion();
         var facets = new List<string>();
         if (category == "mods")
         {
             facets.Add("[\"project_type:mod\"]");
             facets.Add("[\"categories:" + Loader + "\"]");
-            facets.Add("[\"versions:" + GameVersion + "\"]");
+            facets.Add("[\"versions:" + mcVersion + "\"]");
         }
         else if (category == "resourcepacks")
         {
             facets.Add("[\"project_type:resourcepack\"]");
-            facets.Add("[" + string.Join(",", ResourcePackVersions.Select(v => "\"versions:" + v + "\"")) + "]");
+            facets.Add("[\"versions:" + mcVersion + "\"]");
         }
         else
         {
             facets.Add("[\"project_type:shader\"]");
             facets.Add("[\"categories:iris\"]");
+            facets.Add("[\"versions:" + mcVersion + "\"]");
         }
 
         string url = ApiBase + "/search?query=" + Uri.EscapeDataString(query ?? "") +
@@ -270,7 +283,8 @@ public sealed class ModrinthService
         IProgress<double>? downloadProgress = null)
     {
         category = NormalizeCategory(category);
-        status?.Report("Finding compatible " + (category == "resourcepacks" ? "resource pack" : category == "shaders" ? "shader" : "Fabric 1.21.11 mod") + " version...");
+        string mcVersion = GetTargetGameVersion();
+        status?.Report("Finding compatible Minecraft " + mcVersion + " " + (category == "resourcepacks" ? "resource pack" : category == "shaders" ? "Iris shader" : "Fabric mod") + " version...");
 
         JsonElement version = default;
         bool hasVersion = false;
@@ -279,51 +293,36 @@ public sealed class ModrinthService
         {
             string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version?loaders=" +
                          Uri.EscapeDataString("[\"" + Loader + "\"]") + "&game_versions=" +
-                         Uri.EscapeDataString("[\"" + GameVersion + "\"]");
+                         Uri.EscapeDataString("[\"" + mcVersion + "\"]");
             List<JsonElement> list = await FetchVersionsAsync(url, ct).ConfigureAwait(false);
-            if (list.Count > 0)
+            JsonElement? chosen = PickBestCompatibleVersion(list, mcVersion, requiredLoader: Loader, requiredExt: ".jar");
+            if (chosen.HasValue)
             {
-                version = list[0];
+                version = chosen.Value;
                 hasVersion = true;
             }
         }
         else if (category == "resourcepacks")
         {
-            // Resource packs have no loader tag. Pick the newest version for any 1.21.x, else the latest .zip.
-            string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version";
+            // Strict exact Minecraft version match only (no fallback to older/incompatible MC versions).
+            string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version?game_versions=" +
+                         Uri.EscapeDataString("[\"" + mcVersion + "\"]");
             List<JsonElement> list = await FetchVersionsAsync(url, ct).ConfigureAwait(false);
-            JsonElement? fallback = null;
-            foreach (JsonElement v in list)
+            JsonElement? chosen = PickBestCompatibleVersion(list, mcVersion, requiredLoader: null, requiredExt: ".zip");
+            if (chosen.HasValue)
             {
-                if (!HasZipFile(v))
-                    continue;
-                fallback ??= v;
-                if (MatchesGameVersionPrefix(v, "1.21"))
-                {
-                    version = v;
-                    hasVersion = true;
-                    break;
-                }
-            }
-            if (!hasVersion && fallback.HasValue)
-            {
-                version = fallback.Value;
+                version = chosen.Value;
                 hasVersion = true;
             }
         }
         else
         {
-            // Iris shaders: try the iris loader first, then fall back to any version file.
+            // Strict Iris + exact Minecraft version match only (no unversioned fallback).
             string irisUrl = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version?loaders=" +
-                             Uri.EscapeDataString("[\"iris\"]");
+                             Uri.EscapeDataString("[\"iris\"]") + "&game_versions=" +
+                             Uri.EscapeDataString("[\"" + mcVersion + "\"]");
             List<JsonElement> list = await FetchVersionsAsync(irisUrl, ct).ConfigureAwait(false);
-            JsonElement? chosen = PickNewestZip(list);
-            if (!chosen.HasValue)
-            {
-                string anyUrl = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version";
-                list = await FetchVersionsAsync(anyUrl, ct).ConfigureAwait(false);
-                chosen = PickNewestZip(list);
-            }
+            JsonElement? chosen = PickBestCompatibleVersion(list, mcVersion, requiredLoader: "iris", requiredExt: ".zip");
             if (chosen.HasValue)
             {
                 version = chosen.Value;
@@ -334,10 +333,10 @@ public sealed class ModrinthService
         if (!hasVersion)
         {
             string message = category == "mods"
-                ? "No Minecraft " + GameVersion + " Fabric version was found on Modrinth for this project."
+                ? "No Minecraft " + mcVersion + " Fabric version was found on Modrinth for this project."
                 : category == "resourcepacks"
-                    ? "No Minecraft 1.21.x resource pack file was found on Modrinth for this project."
-                    : "No Iris shader file was found on Modrinth for this project.";
+                    ? "No Minecraft " + mcVersion + " resource pack version was found on Modrinth for this project."
+                    : "No Minecraft " + mcVersion + " Iris shader version was found on Modrinth for this project.";
             throw new InvalidOperationException(message);
         }
 
@@ -448,38 +447,54 @@ public sealed class ModrinthService
         !string.IsNullOrWhiteSpace(name) &&
         (name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
 
-    private static bool HasZipFile(JsonElement version)
+    private static bool HasFileWithExtension(JsonElement version, string ext)
     {
         if (!version.TryGetProperty("files", out JsonElement files) || files.ValueKind != JsonValueKind.Array)
             return false;
         foreach (JsonElement f in files.EnumerateArray())
-            if (GetString(f, "filename").EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            if (GetString(f, "filename").EndsWith(ext, StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
     }
 
-    private static bool MatchesGameVersionPrefix(JsonElement version, string prefix)
+    private static bool ContainsStringInArray(JsonElement obj, string propName, string expected)
     {
-        if (!version.TryGetProperty("game_versions", out JsonElement gv) || gv.ValueKind != JsonValueKind.Array)
+        if (!obj.TryGetProperty(propName, out JsonElement arr) || arr.ValueKind != JsonValueKind.Array)
             return false;
-        foreach (JsonElement v in gv.EnumerateArray())
+        foreach (JsonElement item in arr.EnumerateArray())
         {
-            if (v.ValueKind == JsonValueKind.String)
-            {
-                string? s = v.GetString();
-                if (!string.IsNullOrEmpty(s) && (s == prefix || s.StartsWith(prefix + ".", StringComparison.Ordinal)))
-                    return true;
-            }
+            if (item.ValueKind == JsonValueKind.String &&
+                string.Equals(item.GetString(), expected, StringComparison.OrdinalIgnoreCase))
+                return true;
         }
         return false;
     }
 
-    private static JsonElement? PickNewestZip(List<JsonElement> versions)
+    /// <summary>Picks the newest strictly compatible version (exact game version + loader + file ext), preferring release over beta/alpha.</summary>
+    private static JsonElement? PickBestCompatibleVersion(List<JsonElement> versions, string exactGameVersion, string? requiredLoader, string requiredExt)
     {
+        JsonElement? bestRelease = null;
+        JsonElement? bestBeta = null;
+        JsonElement? bestAny = null;
         foreach (JsonElement v in versions)
-            if (HasZipFile(v))
-                return v;
-        return null;
+        {
+            if (!ContainsStringInArray(v, "game_versions", exactGameVersion))
+                continue;
+            if (!string.IsNullOrWhiteSpace(requiredLoader) && !ContainsStringInArray(v, "loaders", requiredLoader))
+                continue;
+            if (!HasFileWithExtension(v, requiredExt))
+                continue;
+            string vType = GetString(v, "version_type");
+            if (string.Equals(vType, "release", StringComparison.OrdinalIgnoreCase))
+            {
+                bestRelease ??= v;
+                break;
+            }
+            if (string.Equals(vType, "beta", StringComparison.OrdinalIgnoreCase))
+                bestBeta ??= v;
+            bestAny ??= v;
+        }
+        return bestRelease ?? bestBeta ?? bestAny;
     }
 
     public void Remove(string projectId)
