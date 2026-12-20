@@ -282,10 +282,14 @@
     /* Dual-Layer 0.5s Blur Dissolve Background */
     .hero-bg-layer {
       position: absolute;
-      inset: -3%;
+      top: -3%;
+      left: -3%;
       width: 106%;
       height: 106%;
+      max-width: none;
+      max-height: none;
       object-fit: cover;
+      object-position: center;
       pointer-events: none;
       will-change: opacity, transform, filter;
     }
