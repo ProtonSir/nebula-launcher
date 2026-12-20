@@ -1130,10 +1130,10 @@
 
           <!-- DANGER ZONE -->
           <div class="text-[11px] font-bold uppercase tracking-widest text-[#e5394f] pt-3">Danger Zone</div>
-          <div class="setting-row rounded-2xl bg-[#1a0d14] border border-[#e5394f]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="clear data reset cache">
+          <div class="setting-row rounded-2xl bg-[#1a0d14] border border-[#e5394f]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="clear data reset cache saves mods resource packs shaders">
             <div>
-              <div class="text-sm font-semibold text-white">Clear Data</div>
-              <div class="text-xs text-[#8f9bb3]">Reset launcher cache and locally downloaded files (keeps your Minecraft worlds &amp; saves safe).</div>
+              <div class="text-sm font-semibold text-white">Clear Data &amp; Cache</div>
+              <div class="text-xs text-[#8f9bb3]">Open the Data Manager to clear cache or selectively delete saves, extra mods, resource packs &amp; shaders. Accounts &amp; config.json stay safe.</div>
             </div>
             <button id="clearDataBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp border-[#e5394f]/40 text-[#ff6b7d] text-xs font-bold cursor-pointer shrink-0">Clear All Data</button>
           </div>
@@ -1516,6 +1516,124 @@
       <div class="flex justify-end gap-2">
         <button id="cancelUninstallBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Cancel</button>
         <button id="confirmUninstallBtn" class="px-4 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Uninstall</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Data & Cache Manager Modal -->
+  <div id="clearDataModal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-xl pvp-card border-[#e5394f]/35 p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-start justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="font-display text-2xl font-bold text-white leading-tight">CLEAR DATA &amp; CACHE</h3>
+          <p class="text-xs text-[#8f9bb3] mt-0.5">Choose whether to clear only temporary cache or selectively delete player &amp; extra modpack data.</p>
+        </div>
+        <button type="button" id="closeClearDataModal" class="w-8 h-8 rounded-lg btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer shrink-0">&times;</button>
+      </div>
+
+      <!-- Mode Switcher: Clear Cache vs Clear Player & Extra Data -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/[0.04] border border-white/10 shrink-0">
+        <button type="button" id="clearModeCacheBtn" class="px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer bg-white/12 text-white border border-white/20">Clear Cache (Safe)</button>
+        <button type="button" id="clearModeAllBtn" class="px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer text-[#8f9bb3] hover:text-white border border-transparent">Clear All / Select Data</button>
+      </div>
+
+      <!-- Always-Protected Guarantee Banner -->
+      <div class="px-3 py-2 rounded-xl bg-[#2fc96b]/10 border border-[#2fc96b]/25 text-[11px] text-[#a7f3d0] flex items-center gap-2 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-[#2fc96b] shrink-0"></span>
+        <span><strong>Always Protected:</strong> Saved Accounts, Google Links, Core Modpack, and PvP Practice <span class="font-mono">config.json</span> are never touched.</span>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
+        <!-- Panel 1: Clear Cache Only -->
+        <div id="clearCachePanel" class="pvp-surface p-4 space-y-2">
+          <div class="text-xs font-bold text-white">What Clear Cache removes:</div>
+          <ul class="text-xs text-[#8f9bb3] space-y-1 list-disc pl-4">
+            <li>Temporary launcher download files (<span class="font-mono text-gray-300">tmp/</span>)</li>
+            <li>Cached Modrinth search results &amp; leaderboard cache</li>
+            <li>Old diagnostic report archives (<span class="font-mono text-gray-300">diagnostics/</span>)</li>
+          </ul>
+          <p class="text-[11px] text-[#2fc96b] pt-1">Your Minecraft worlds, extra mods, resource packs, shaders, skins, accounts, and config.json stay 100% intact.</p>
+        </div>
+
+        <!-- Panel 2: Selective Player & Extra Data -->
+        <div id="clearAllPanel" class="hidden space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-white">Select data to permanently delete:</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="clearSelectAllBtn" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-white cursor-pointer transition">Select All</button>
+              <button type="button" id="clearDeselectAllBtn" class="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer transition">Clear All</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckCache" type="checkbox" checked class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Launcher Cache &amp; Temp Files" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Launcher Cache &amp; Temp</div>
+                <div class="text-[10px] text-[#8f9bb3]">Temp downloads, diagnostics &amp; API cache</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckExtraMods" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Extra Downloaded Mods" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Extra Downloaded Mods</div>
+                <div class="text-[10px] text-[#8f9bb3]">User-added Modrinth mods (core pack kept)</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckResourcePacks" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Extra Resource Packs" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Extra Resource Packs</div>
+                <div class="text-[10px] text-[#8f9bb3]">Downloaded texture packs in <span class="font-mono">resourcepacks/</span></div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckShaderPacks" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Extra Shader Packs" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Extra Shader Packs</div>
+                <div class="text-[10px] text-[#8f9bb3]">Downloaded shaders in <span class="font-mono">shaderpacks/</span></div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#1a0d14]/70 hover:bg-[#1a0d14] border border-[#e5394f]/30 cursor-pointer transition">
+              <input id="cdCheckSaves" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Minecraft Worlds &amp; Saves" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-[#ff8fa0]">Minecraft Worlds &amp; Saves</div>
+                <div class="text-[10px] text-[#8f9bb3]">All singleplayer worlds in <span class="font-mono">saves/</span></div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckLogs" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Screenshots &amp; Game Logs" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Screenshots &amp; Logs</div>
+                <div class="text-[10px] text-[#8f9bb3]"><span class="font-mono">screenshots/</span>, <span class="font-mono">logs/</span> &amp; crash reports</div>
+              </div>
+            </label>
+            <label class="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 cursor-pointer transition">
+              <input id="cdCheckLooks" type="checkbox" class="clear-data-check mt-0.5 accent-[#e5394f]" data-label="Saved Custom Skins, Capes &amp; Backgrounds" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Saved Custom Skins, Capes &amp; Wallpapers</div>
+                <div class="text-[10px] text-[#8f9bb3]">Uploaded <span class="font-mono">.png</span> skins/capes, custom hero backgrounds &amp; Saved Looks list</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Step 2: Safety Confirmation + Countdown Timer -->
+        <div id="clearDataConfirmBox" class="hidden rounded-xl bg-[#220c14] border border-[#e5394f]/55 p-4 space-y-2.5">
+          <div class="text-xs font-bold text-[#ff6b7d] uppercase tracking-wider">Confirm Permanent Deletion</div>
+          <p class="text-xs text-gray-200">Are you sure you want to delete the following items? This action cannot be undone:</p>
+          <div id="clearDataConfirmList" class="text-xs font-semibold text-white bg-black/30 rounded-lg px-3 py-2 border border-white/10"></div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="cancelClearConfirmBtn" class="px-3.5 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Back</button>
+            <button type="button" id="confirmClearDataBtn" disabled class="px-4 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Confirm Delete (5s)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 1 Footer Actions -->
+      <div id="clearDataStep1Actions" class="flex justify-end gap-2 pt-1 border-t border-white/10 shrink-0">
+        <button type="button" id="cancelClearDataBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Cancel</button>
+        <button type="button" id="startClearConfirmBtn" class="px-4 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Continue to Clear Cache</button>
       </div>
     </div>
   </div>

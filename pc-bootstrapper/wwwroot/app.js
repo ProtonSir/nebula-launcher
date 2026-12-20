@@ -4264,11 +4264,126 @@
         showToast(err.message, true);
       });
     });
+    // Clear Data & Cache Manager Modal (with safety countdown timer)
+    var clearDataMode = 'cache';
+    var clearCountdownTimer = null;
+    function stopClearCountdown() {
+      if (clearCountdownTimer) { clearInterval(clearCountdownTimer); clearCountdownTimer = null; }
+    }
+    function resetClearConfirmStep() {
+      stopClearCountdown();
+      if ($('clearDataConfirmBox')) $('clearDataConfirmBox').classList.add('hidden');
+      if ($('clearDataStep1Actions')) $('clearDataStep1Actions').classList.remove('hidden');
+      var cBtn = $('confirmClearDataBtn');
+      if (cBtn) { cBtn.disabled = true; cBtn.textContent = 'Confirm Delete (5s)'; }
+    }
+    function setClearDataMode(mode) {
+      clearDataMode = mode === 'custom' ? 'custom' : 'cache';
+      resetClearConfirmStep();
+      var isCache = clearDataMode === 'cache';
+      if ($('clearCachePanel')) $('clearCachePanel').classList.toggle('hidden', !isCache);
+      if ($('clearAllPanel')) $('clearAllPanel').classList.toggle('hidden', isCache);
+      if ($('clearModeCacheBtn')) {
+        $('clearModeCacheBtn').className = 'px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ' +
+          (isCache ? 'bg-white/12 text-white border border-white/20' : 'text-[#8f9bb3] hover:text-white border border-transparent');
+      }
+      if ($('clearModeAllBtn')) {
+        $('clearModeAllBtn').className = 'px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ' +
+          (!isCache ? 'bg-[#e5394f]/20 text-white border border-[#e5394f]/45' : 'text-[#8f9bb3] hover:text-white border border-transparent');
+      }
+      if ($('startClearConfirmBtn')) {
+        $('startClearConfirmBtn').textContent = isCache ? 'Continue to Clear Cache' : 'Continue to Delete Selected';
+      }
+    }
+    function closeClearDataModal() {
+      resetClearConfirmStep();
+      if ($('clearDataModal')) $('clearDataModal').classList.add('hidden');
+    }
     bind('clearDataBtn', 'click', function () {
-      send('clearData', {}, 120000).then(function (res) {
-        state.lbCache = {};
-        showToast(res && res.message ? res.message : 'Local cache cleared.');
-      }).catch(function (err) { showToast(err.message, true); });
+      setClearDataMode('cache');
+      if ($('clearDataModal')) $('clearDataModal').classList.remove('hidden');
+    });
+    bind('closeClearDataModal', 'click', closeClearDataModal);
+    bind('cancelClearDataBtn', 'click', closeClearDataModal);
+    bind('clearModeCacheBtn', 'click', function () { setClearDataMode('cache'); });
+    bind('clearModeAllBtn', 'click', function () { setClearDataMode('custom'); });
+    bind('clearSelectAllBtn', 'click', function () {
+      document.querySelectorAll('.clear-data-check').forEach(function (cb) { cb.checked = true; });
+      resetClearConfirmStep();
+    });
+    bind('clearDeselectAllBtn', 'click', function () {
+      document.querySelectorAll('.clear-data-check').forEach(function (cb) { cb.checked = false; });
+      resetClearConfirmStep();
+    });
+    bind('startClearConfirmBtn', 'click', function () {
+      var labels = [];
+      if (clearDataMode === 'cache') {
+        labels.push('Launcher Cache & Temp Files');
+      } else {
+        document.querySelectorAll('.clear-data-check').forEach(function (cb) {
+          if (cb.checked) labels.push(cb.getAttribute('data-label') || cb.id);
+        });
+      }
+      if (!labels.length) {
+        showToast('Select at least one category to delete.', true);
+        return;
+      }
+      stopClearCountdown();
+      if ($('clearDataConfirmList')) $('clearDataConfirmList').textContent = labels.join(' • ');
+      if ($('clearDataConfirmBox')) $('clearDataConfirmBox').classList.remove('hidden');
+      if ($('clearDataStep1Actions')) $('clearDataStep1Actions').classList.add('hidden');
+      var cBtn = $('confirmClearDataBtn');
+      var secs = clearDataMode === 'cache' ? 3 : 5;
+      if (cBtn) {
+        cBtn.disabled = true;
+        cBtn.textContent = 'Confirm Delete (' + secs + 's)';
+      }
+      clearCountdownTimer = setInterval(function () {
+        secs -= 1;
+        if (secs <= 0) {
+          stopClearCountdown();
+          if (cBtn) {
+            cBtn.disabled = false;
+            cBtn.textContent = clearDataMode === 'cache' ? 'Confirm Clear Cache' : 'Confirm Permanent Delete';
+          }
+        } else if (cBtn) {
+          cBtn.textContent = 'Confirm Delete (' + secs + 's)';
+        }
+      }, 1000);
+    });
+    bind('cancelClearConfirmBtn', 'click', resetClearConfirmStep);
+    bind('confirmClearDataBtn', 'click', function () {
+      var cBtn = $('confirmClearDataBtn');
+      if (cBtn && cBtn.disabled) return;
+      stopClearCountdown();
+      var payload = clearDataMode === 'cache'
+        ? { mode: 'cache', cache: true }
+        : {
+            mode: 'custom',
+            cache: !!($('cdCheckCache') && $('cdCheckCache').checked),
+            extraMods: !!($('cdCheckExtraMods') && $('cdCheckExtraMods').checked),
+            resourcePacks: !!($('cdCheckResourcePacks') && $('cdCheckResourcePacks').checked),
+            shaderPacks: !!($('cdCheckShaderPacks') && $('cdCheckShaderPacks').checked),
+            saves: !!($('cdCheckSaves') && $('cdCheckSaves').checked),
+            screenshotsAndLogs: !!($('cdCheckLogs') && $('cdCheckLogs').checked),
+            userLooks: !!($('cdCheckLooks') && $('cdCheckLooks').checked)
+          };
+      if (cBtn) { cBtn.disabled = true; cBtn.textContent = 'Clearing...'; }
+      send('clearData', payload, 120000).then(function (res) {
+        if (payload.cache) state.lbCache = {};
+        if (payload.userLooks) {
+          state.savedSkins = [];
+          state.savedCapes = [];
+          persistSavedLooks();
+          renderLooks();
+        }
+        closeClearDataModal();
+        showToast(res && res.message ? res.message : 'Selected data cleared.');
+        send('getState').then(applyBackendState).catch(function () { });
+      }).catch(function (err) {
+        resetClearConfirmStep();
+        showToast(err.message || 'Could not clear selected data.', true);
+      });
     });
     bind('settingsSearchInput', 'input', function (e) {
       var q = (e.target.value || '').toLowerCase();
@@ -4312,6 +4427,7 @@
         var m = $(mid);
         if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
       });
+      if ($('clearDataModal') && !$('clearDataModal').classList.contains('hidden')) closeClearDataModal();
       if ($('customizeModal') && !$('customizeModal').classList.contains('hidden')) closeCustomizeModal();
       if ($('googleModal') && !$('googleModal').classList.contains('hidden')) closeGoogleModal();
     });

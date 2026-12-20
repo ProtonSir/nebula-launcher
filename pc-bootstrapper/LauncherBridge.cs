@@ -258,7 +258,7 @@ public sealed class LauncherBridge : IDisposable
                 return await Task.Run(() => new { path = DiagnosticsService.CreateReport(_config, _accounts) });
 
             case "clearData":
-                return ClearData();
+                return ClearData(d);
 
             case "uninstall":
                 return Uninstall(GetBool(d, "keepSaves", true));
@@ -1266,43 +1266,189 @@ public sealed class LauncherBridge : IDisposable
         return report;
     }
 
-    private object ClearData()
+    private object ClearData(JsonElement? args)
     {
-        Log.Info("Clear All Data requested.");
-        try
-        {
-            if (Directory.Exists(AppPaths.TmpDir))
-                foreach (string file in Directory.EnumerateFiles(AppPaths.TmpDir))
-                    try { File.Delete(file); } catch { }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Clear tmp: " + ex.Message);
-        }
+        string mode = GetString(args, "mode");
+        if (string.IsNullOrWhiteSpace(mode)) mode = "cache";
+        bool isCacheOnly = string.Equals(mode, "cache", StringComparison.OrdinalIgnoreCase);
 
-        foreach (ExtraModRecord extra in ExtraModsStore.Load())
+        bool doCache = isCacheOnly || GetBool(args, "cache", true);
+        bool doSaves = !isCacheOnly && GetBool(args, "saves", false);
+        bool doExtraMods = !isCacheOnly && GetBool(args, "extraMods", false);
+        bool doResourcePacks = !isCacheOnly && GetBool(args, "resourcePacks", false);
+        bool doShaderPacks = !isCacheOnly && GetBool(args, "shaderPacks", false);
+        bool doScreenshotsLogs = !isCacheOnly && GetBool(args, "screenshotsAndLogs", false);
+        bool doUserLooks = !isCacheOnly && GetBool(args, "userLooks", false);
+
+        Log.Info($"Clear Data requested (mode={mode}, cache={doCache}, saves={doSaves}, extraMods={doExtraMods}, rp={doResourcePacks}, shaders={doShaderPacks}, logs={doScreenshotsLogs}, looks={doUserLooks}).");
+
+        string gameRoot = Path.GetFullPath(AppPaths.GameDir);
+        ManagedState managed = ManagedFilesStore.Load();
+        HashSet<string> managedPaths = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string rel in managed.Files.Keys)
         {
             try
             {
-                string path = Path.GetFullPath(Path.Combine(AppPaths.GameDir, extra.Path.Replace('/', Path.DirectorySeparatorChar)));
-                if (path.StartsWith(Path.GetFullPath(AppPaths.GameDir), StringComparison.OrdinalIgnoreCase) && File.Exists(path))
-                    File.Delete(path);
+                managedPaths.Add(Path.GetFullPath(Path.Combine(gameRoot, rel.Replace('/', Path.DirectorySeparatorChar))));
             }
-            catch (Exception ex)
+            catch { }
+        }
+
+        List<string> cleared = new();
+
+        if (doCache)
+        {
+            TryClearDirectoryContents(AppPaths.TmpDir);
+            TryClearDirectoryContents(AppPaths.DiagnosticsDir);
+            _modCache.Clear();
+            PackSyncer.TryCleanTemp();
+            cleared.Add("Launcher cache & temp files");
+        }
+
+        List<ExtraModRecord> extras = ExtraModsStore.Load();
+        bool extrasModified = false;
+
+        if (doExtraMods)
+        {
+            List<ExtraModRecord> remaining = new();
+            foreach (ExtraModRecord extra in extras)
             {
-                Log.Warn("Clear extra mod: " + ex.Message);
+                bool isMod = string.IsNullOrWhiteSpace(extra.Type) ||
+                             string.Equals(extra.Type, "mod", StringComparison.OrdinalIgnoreCase);
+                if (isMod)
+                {
+                    TryDeleteGameFile(gameRoot, extra.Path, managedPaths);
+                    extrasModified = true;
+                }
+                else
+                {
+                    remaining.Add(extra);
+                }
+            }
+            extras = remaining;
+            cleared.Add("Extra downloaded mods");
+        }
+
+        if (doResourcePacks)
+        {
+            TryClearNonManagedSubdir(gameRoot, "resourcepacks", managedPaths);
+            int before = extras.Count;
+            extras = extras.Where(x => !string.Equals(x.Type, "resourcepack", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (extras.Count != before) extrasModified = true;
+            cleared.Add("Extra resource packs");
+        }
+
+        if (doShaderPacks)
+        {
+            TryClearNonManagedSubdir(gameRoot, "shaderpacks", managedPaths);
+            int before = extras.Count;
+            extras = extras.Where(x => !string.Equals(x.Type, "shader", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (extras.Count != before) extrasModified = true;
+            cleared.Add("Extra shader packs");
+        }
+
+        if (extrasModified)
+            ExtraModsStore.Save(extras);
+
+        if (doSaves)
+        {
+            string savesDir = Path.GetFullPath(Path.Combine(gameRoot, "saves"));
+            if (savesDir.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase))
+                TryClearDirectoryContents(savesDir);
+            cleared.Add("Minecraft worlds & saves");
+        }
+
+        if (doScreenshotsLogs)
+        {
+            foreach (string sub in new[] { "screenshots", "logs", "crash-reports" })
+            {
+                string dir = Path.GetFullPath(Path.Combine(gameRoot, sub));
+                if (dir.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase))
+                    TryClearDirectoryContents(dir);
+            }
+            if (Directory.Exists(AppPaths.LogsDir))
+            {
+                foreach (string f in Directory.EnumerateFiles(AppPaths.LogsDir))
+                {
+                    if (string.Equals(Path.GetFullPath(f), Path.GetFullPath(AppPaths.LogPath), StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try { File.Delete(f); } catch { }
+                }
+            }
+            cleared.Add("Screenshots & game logs");
+        }
+
+        if (doUserLooks)
+        {
+            TryClearDirectoryContents(AppPaths.SkinsDir);
+            TryClearDirectoryContents(AppPaths.CapesDir);
+            TryClearDirectoryContents(AppPaths.BackgroundsDir);
+            cleared.Add("Custom skins, capes & backgrounds");
+        }
+
+        // Accounts (accounts.json), launcher config.json, core modpack, and GameDir\config\* are NEVER touched.
+        string msg = cleared.Count > 0
+            ? "Cleared: " + string.Join(", ", cleared) + ". Accounts & config.json stayed safe."
+            : "Nothing was selected to clear.";
+        Log.Info("Clear Data complete: " + msg);
+        return new { cleared = cleared.Count > 0, clearedItems = cleared, message = msg };
+    }
+
+    private static void TryClearDirectoryContents(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (string file in Directory.EnumerateFiles(dir))
+                try { File.Delete(file); } catch { }
+            foreach (string sub in Directory.EnumerateDirectories(dir))
+                try { Directory.Delete(sub, true); } catch { }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Clear dir ({dir}): {ex.Message}");
+        }
+    }
+
+    private static void TryDeleteGameFile(string gameRoot, string relPath, HashSet<string> managedPaths)
+    {
+        try
+        {
+            string full = Path.GetFullPath(Path.Combine(gameRoot, relPath.Replace('/', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase)) return;
+            if (managedPaths.Contains(full)) return;
+            if (File.Exists(full)) File.Delete(full);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Clear file ({relPath}): {ex.Message}");
+        }
+    }
+
+    private static void TryClearNonManagedSubdir(string gameRoot, string subName, HashSet<string> managedPaths)
+    {
+        try
+        {
+            string dir = Path.GetFullPath(Path.Combine(gameRoot, subName));
+            if (!dir.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(dir)) return;
+            foreach (string file in Directory.EnumerateFiles(dir))
+            {
+                string full = Path.GetFullPath(file);
+                if (managedPaths.Contains(full)) continue;
+                try { File.Delete(full); } catch { }
+            }
+            foreach (string sub in Directory.EnumerateDirectories(dir))
+            {
+                string fullSub = Path.GetFullPath(sub);
+                bool hasManaged = managedPaths.Any(m => m.StartsWith(fullSub + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+                if (hasManaged) continue;
+                try { Directory.Delete(fullSub, true); } catch { }
             }
         }
-        ExtraModsStore.Save(new List<ExtraModRecord>());
-        ManagedFilesStore.Save(new ManagedState());
-        _config.InstalledPackVersion = "";
-        _config.InstalledMcVersion = "";
-        _config.InstalledFabricVersion = "";
-        ConfigStore.Save(_config);
-        _modCache.Clear();
-        PackSyncer.TryCleanTemp();
-        Log.Info("Clear All Data: cache and installed pack files were reset. saves/, screenshots/, options.txt and tiers.txt were kept.");
-        return new { cleared = true, message = "Local cache cleared. Saves, screenshots and options.txt were kept." };
+        catch (Exception ex)
+        {
+            Log.Warn($"Clear subdir ({subName}): {ex.Message}");
+        }
     }
 
     private object Uninstall(bool keepSaves)
