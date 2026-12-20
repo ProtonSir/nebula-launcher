@@ -699,29 +699,52 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="font-display text-3xl font-bold text-white">SKINS &amp; CAPES</h2>
-            <p class="text-xs text-[#8f9bb3] mt-1">Customize your skin and cape. Updates your Home preview immediately.</p>
+            <p class="text-xs text-[#8f9bb3] mt-1">Search any Minecraft username, pick a real skin or cape, or upload your own .png. Updates your Home preview immediately.</p>
           </div>
-          <label id="skinUploadLabel" class="px-4 py-2.5 rounded-xl btn-crimson text-xs font-bold inline-flex items-center gap-2 cursor-pointer w-fit">
-            <i data-lucide="upload" class="w-4 h-4"></i> Upload Skin (.png)
-            <input id="skinUploadInput" type="file" accept="image/png" class="hidden" />
-          </label>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label id="skinUploadLabel" class="px-4 py-2.5 rounded-xl btn-crimson text-xs font-bold inline-flex items-center gap-2 cursor-pointer w-fit">
+              <i data-lucide="upload" class="w-4 h-4"></i> Upload Skin (.png)
+              <input id="skinUploadInput" type="file" accept="image/png" class="hidden" />
+            </label>
+            <label id="capeUploadLabel" class="px-4 py-2.5 rounded-xl btn-ghost-pvp text-xs font-bold inline-flex items-center gap-2 cursor-pointer w-fit">
+              <i data-lucide="upload" class="w-4 h-4"></i> Upload Cape (.png)
+              <input id="capeUploadInput" type="file" accept="image/png" class="hidden" />
+            </label>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div class="lg:col-span-7 space-y-5">
             <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8f9bb3] mb-3">Skins Library (Select or Upload .png)</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8f9bb3] mb-3">Skins Library</h3>
+              <div class="flex gap-2 mb-3">
+                <input id="skinSearchInput" type="text" placeholder="Search Any Minecraft Skin (Username)..." class="flex-1 px-3.5 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+                <button id="skinSearchBtn" class="px-4 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
+              </div>
+              <div id="skinSearchResult" class="hidden mb-3"></div>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="skinPresetGrid"></div>
             </div>
             <div>
               <h3 class="text-xs font-bold uppercase tracking-wider text-[#8f9bb3] mb-3">Capes Library</h3>
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="capePresetGrid"></div>
+              <div class="flex gap-2 mb-3">
+                <input id="capeSearchInput" type="text" placeholder="Search Capes by Username (Minecraft, OptiFine, LabyMod)..." class="flex-1 px-3.5 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+                <button id="capeSearchBtn" class="px-4 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
+              </div>
+              <div id="capeSearchResult" class="hidden mb-3"></div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="capePresetGrid"></div>
             </div>
           </div>
           <div class="lg:col-span-5 pvp-card p-6 flex flex-col items-center justify-center text-center min-h-[320px]">
-            <div class="text-xs text-[#8f9bb3] uppercase tracking-wider font-bold mb-3">Live Preview</div>
-            <div id="looksPreviewBox" class="p-4 rounded-2xl bg-[#070a12] border border-[#222c41] mb-4"></div>
+            <div class="text-xs text-[#8f9bb3] uppercase tracking-wider font-bold mb-3">Live Preview (Drag to Rotate)</div>
+            <div id="looksPreviewBox" class="p-3 rounded-2xl bg-[#070a12] border border-[#222c41] mb-3">
+              <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;width:240px;height:320px;cursor:grab"></canvas>
+            </div>
+            <div class="flex items-center gap-2 mb-3 flex-wrap justify-center">
+              <button id="looksFlipBtn" class="px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Front / Back (Cape)</button>
+              <button id="looksApplySearchBtn" class="hidden px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Previewed</button>
+            </div>
             <div class="text-sm font-bold text-white" id="looksActiveSummary">ProtonSir Crimson &bull; Obsidian Crown</div>
+            <div class="text-[11px] text-[#8f9bb3] mt-1" id="looksPreviewNote">Selected skin &amp; cape apply to this account.</div>
             <button id="looksBackPlayBtn" class="mt-4 px-5 py-2 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer">Apply &amp; Return to Play</button>
           </div>
         </div>
@@ -794,8 +817,8 @@
               <div class="text-xs text-[#8f9bb3]">Lower values (1&ndash;4) are more reliable on unstable connections.</div>
             </div>
             <div class="flex items-center gap-3 min-w-[200px]">
-              <span id="simDlLabel" class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono font-bold text-white w-10 text-center">2</span>
-              <input id="simDlSlider" type="range" min="1" max="16" step="1" value="2" class="flex-1 accent-[#e5394f] cursor-pointer" />
+              <span id="simDlLabel" class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono font-bold text-white w-10 text-center">8</span>
+              <input id="simDlSlider" type="range" min="1" max="16" step="1" value="8" class="flex-1 accent-[#e5394f] cursor-pointer" />
             </div>
           </div>
 

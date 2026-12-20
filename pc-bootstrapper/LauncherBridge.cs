@@ -32,7 +32,7 @@ public sealed class LauncherBridge : IDisposable
     public bool LastInstallSkipped => _lastInstallSkipped;
     public string LastInstallResult => _lastInstallResult;
 
-    private bool IsSelfTest => _options.SelfTest || _options.SelfTestPhase2;
+    private bool IsSelfTest => _options.SelfTest || _options.SelfTestPhase2 || _options.SelfTestTasks;
 
     public LauncherBridge(CliOptions options, MainForm form)
     {
@@ -209,6 +209,9 @@ public sealed class LauncherBridge : IDisposable
                 _accounts.SetCape(GetString(d, "accountId"), GetString(d, "cape"));
                 return BuildState();
 
+            case "uploadCape":
+                return UploadCape(GetString(d, "accountId"), GetString(d, "dataUrl"));
+
             case "checkRepair":
                 return await RepairAsync();
 
@@ -265,6 +268,7 @@ public sealed class LauncherBridge : IDisposable
             skin = a.Skin,
             skinUrl = SkinUrl(a),
             cape = a.Cape,
+            capeUrl = CapeUrl(a),
             customBgUrl = BackgroundUrl(a),
         }).ToList();
 
@@ -333,6 +337,17 @@ public sealed class LauncherBridge : IDisposable
         if (a.Skin == "custom" && !string.IsNullOrWhiteSpace(a.SkinPath) &&
             File.Exists(Path.Combine(AppPaths.UserFilesDir, a.SkinPath.Replace('/', Path.DirectorySeparatorChar))))
             return "https://userfiles.pvppractice.local/" + a.SkinPath + "?v=" + File.GetLastWriteTimeUtc(Path.Combine(AppPaths.UserFilesDir, a.SkinPath.Replace('/', Path.DirectorySeparatorChar))).Ticks;
+        return null;
+    }
+
+    private static string? CapeUrl(Account a)
+    {
+        if (a.Cape == "custom" && !string.IsNullOrWhiteSpace(a.CapePath))
+        {
+            string full = Path.Combine(AppPaths.UserFilesDir, a.CapePath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(full))
+                return "https://userfiles.pvppractice.local/" + a.CapePath + "?v=" + File.GetLastWriteTimeUtc(full).Ticks;
+        }
         return null;
     }
 
@@ -696,15 +711,30 @@ public sealed class LauncherBridge : IDisposable
         return Task.FromResult(result);
     }
 
-    private void OnGoogleCompleted(string accountId, bool ok, string message, string email, string token)
+    private void OnGoogleCompleted(string accountId, bool ok, string message, string email, string token, string websiteIgn)
     {
         try
         {
             if (ok)
             {
-                string display = string.IsNullOrWhiteSpace(email) ? message : email;
-                _accounts.MarkGoogleLinked(accountId, display, token);
-                SendEvent("googleResult", new { ok = true, accountId, email = display });
+                Account? account = _accounts.Find(accountId);
+                if (account == null)
+                {
+                    SendEvent("googleResult", new { ok = false, accountId, error = "Account not found." });
+                }
+                else if (!GoogleLinkService.IsIgnMatch(account.Name, websiteIgn))
+                {
+                    // STRICT IGN OWNERSHIP: the website Google account must own this launcher account's IGN.
+                    string mismatch = "This Google account is linked to " + (string.IsNullOrWhiteSpace(websiteIgn) ? "no Minecraft IGN" : websiteIgn.Trim()) + ", not " + account.Name + ". Please switch to " + account.Name + "'s Google account.";
+                    Log.Warn("Google link blocked: " + mismatch);
+                    SendEvent("googleResult", new { ok = false, accountId, error = mismatch });
+                }
+                else
+                {
+                    string display = string.IsNullOrWhiteSpace(email) ? message : email;
+                    _accounts.MarkGoogleLinked(accountId, display, token);
+                    SendEvent("googleResult", new { ok = true, accountId, email = display });
+                }
             }
             else
             {
@@ -950,6 +980,17 @@ public sealed class LauncherBridge : IDisposable
         if (ext != ".png")
             throw new InvalidOperationException("Skin must be a PNG image.");
         _accounts.SetCustomSkin(accountId, bytes);
+        return BuildState();
+    }
+
+    private object UploadCape(string accountId, string dataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+            accountId = _accounts.Active?.Id ?? "";
+        var (bytes, ext) = DecodeDataUrl(dataUrl);
+        if (ext != ".png")
+            throw new InvalidOperationException("Cape must be a PNG image.");
+        _accounts.SetCustomCape(accountId, bytes);
         return BuildState();
     }
 

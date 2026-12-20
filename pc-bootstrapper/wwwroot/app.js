@@ -19,7 +19,7 @@
     accounts: [],
     settings: {
       ramGb: 4, ramAuto: true, fullscreen: false, resWidth: 1280, resHeight: 720,
-      launchBehavior: 'minimize', simDownloads: 2, customCursor: true, hideCharacter: false,
+      launchBehavior: 'minimize',     simDownloads: 8, customCursor: true, hideCharacter: false,
       preferredBrowser: 'chrome', selectedBg: 'arena', bgStyleMode: 'adaptive', hasCustomBg: false, tutorialDone: true
     },
     mods: [], coreFiles: 0,
@@ -41,6 +41,11 @@
     modQuery: '',
     modSearchTimer: null,
     modsRequestSeq: 0,
+    looksSkinPreviewUrl: '',
+    looksCapePreviewUrl: '',
+    looksPreviewApply: null,
+    looksFacingBack: false,
+    looksSearchSeq: 0,
     launchSeconds: 0,
     timerHandle: null,
     runningPhaseLabel: 'Launching...',
@@ -111,7 +116,8 @@
 
   // ------------------------------------------------------------------ skins / capes / skinview3d
 
-  var skinPresets = [
+  // Legacy shaded preset palettes (kept so accounts on an old preset still render).
+  var legacySkinPalettes = [
     { id: 'crimson', name: 'ProtonSir Crimson', tag: 'Default', torso: '#e5394f', accent: '#0b0f19' },
     { id: 'obsidian', name: 'Obsidian Knight', tag: 'PvP Pack', torso: '#1e2436', accent: '#e5394f' },
     { id: 'cobalt', name: 'Cobalt Striker', tag: 'PvP Pack', torso: '#2563eb', accent: '#0f172a' },
@@ -119,13 +125,44 @@
     { id: 'solar', name: 'Solar Blade', tag: 'Season 1', torso: '#f59e0b', accent: '#451a03' },
     { id: 'frost', name: 'Frost Wraith', tag: 'PvP Pack', torso: '#38bdf8', accent: '#0c4a6e' }
   ];
+
+  // Curated real Minecraft skin gallery (thumbnails from mc-heads.net, applied via
+  // mc-heads.net/skin then stored locally as a custom PNG).
+  var skinPresets = [
+    { id: 'technoblade', name: 'Technoblade', tag: 'PvP Legend', ign: 'Technoblade' },
+    { id: 'clownpierce', name: 'ClownPierce', tag: 'PvP Legend', ign: 'ClownPierce' },
+    { id: 'marlow', name: 'Marlow', tag: 'MCTiers', ign: 'Marlowww' },
+    { id: 'dream', name: 'Dream', tag: 'Popular', ign: 'Dream' },
+    { id: 'protonsir', name: 'ProtonSir', tag: 'PvP Practice', ign: 'ProtonSir' },
+    { id: 'jumperwho', name: 'JumperWho', tag: 'PvP', ign: 'JumperWho' },
+    { id: 'firebreathman', name: 'FireBreathMan', tag: 'PvP', ign: 'FireBreathMan' },
+    { id: 'fruitberries', name: 'Fruitberries', tag: 'PvP', ign: 'Fruitberries' },
+    { id: 'purpled', name: 'Purpled', tag: 'PvP', ign: 'Purpled' },
+    { id: 'illumina', name: 'Illumina', tag: 'PvP', ign: 'Illumina' },
+    { id: 'tapl', name: 'TapL', tag: 'PvP', ign: 'TapL' },
+    { id: 'feinberg', name: 'Feinberg', tag: 'MCTiers', ign: 'Feinberg' },
+    { id: 'calvin', name: 'Calvin', tag: 'PvP', ign: 'Calvin' },
+    { id: 'bajan', name: 'BajanCanadian', tag: 'Classic', ign: 'BajanCanadian' },
+    { id: 'georgenotfound', name: 'GeorgeNotFound', tag: 'Popular', ign: 'GeorgeNotFound' },
+    { id: 'sapnap', name: 'Sapnap', tag: 'Popular', ign: 'Sapnap' },
+    { id: 'philza', name: 'Philza', tag: 'Classic', ign: 'Philza' },
+    { id: 'captainsparkles', name: 'CaptainSparklez', tag: 'Classic', ign: 'CaptainSparklez' }
+  ];
+
+  // Real cape library: every cape is drawn as pixel art (64x32 texture + 10x16 preview).
   var capePresets = [
-    { id: 'obsidian', name: 'Obsidian Crown', tag: 'Season 1', color: '#b8243a', stripe: '#0b0f19' },
-    { id: 'gold', name: 'HT1 Gold', tag: 'Ranked', color: '#f5b942', stripe: '#3b2404' },
-    { id: 'violet', name: 'End Crystal', tag: 'Crystal', color: '#7c3aed', stripe: '#1e1b4b' },
-    { id: 'emerald', name: 'Emerald Rival', tag: 'Friends', color: '#2fc96b', stripe: '#052e16' },
-    { id: 'frost', name: 'Frost Shard', tag: 'Event', color: '#0ea5e9', stripe: '#082f49' },
-    { id: 'none', name: 'No Cape', tag: 'Clean', color: 'transparent', stripe: 'transparent' }
+    { id: 'migrator', name: 'Migrator', tag: 'Mojang' },
+    { id: 'anniversary15', name: '15th Anniversary', tag: 'Mojang' },
+    { id: 'cherry', name: 'Cherry Blossom', tag: 'Season' },
+    { id: 'purpleheart', name: 'Purple Heart', tag: 'Ranked' },
+    { id: 'twitch', name: 'Twitch', tag: 'Creator' },
+    { id: 'tiktok', name: 'TikTok', tag: 'Creator' },
+    { id: 'vanilla', name: 'Vanilla', tag: 'Classic' },
+    { id: 'minecon', name: 'Minecon Crimson', tag: 'Event' },
+    { id: 'obsidian', name: 'Obsidian Crown', tag: 'Season 1' },
+    { id: 'gold', name: 'HT1 Gold', tag: 'Ranked' },
+    { id: 'crystal', name: 'End Crystal', tag: 'Crystal' },
+    { id: 'none', name: 'No Cape', tag: 'Clean' }
   ];
 
   var presetSkinUrls = {};
@@ -252,16 +289,88 @@
     return presetSkinUrls[key];
   }
 
-  function makeCapeUrl(cape) {
-    if (cape.id === 'none') return null;
-    if (presetCapeUrls[cape.id]) return presetCapeUrls[cape.id];
+  var presetCapePreviews = {};
+
+  // Draws a 10x16 cape design. texture=true renders the 64x32 Minecraft cape texture
+  // (the cape sits at x=1..10, y=1..16); texture=false renders a crisp 10x16 preview.
+  function renderCapeArt(id, texture) {
     var c = document.createElement('canvas');
-    c.width = 64; c.height = 32;
+    c.width = texture ? 64 : 10;
+    c.height = texture ? 32 : 16;
     var g = c.getContext('2d');
-    g.fillStyle = cape.color; g.fillRect(1, 1, 10, 16);
-    g.fillStyle = cape.stripe; g.fillRect(3, 3, 6, 3); g.fillRect(4, 8, 4, 6);
-    presetCapeUrls[cape.id] = c.toDataURL('image/png');
+    var ox = texture ? 1 : 0, oy = texture ? 1 : 0;
+    function R(x, y, w, h, color) { g.fillStyle = color; g.fillRect(ox + x, oy + y, w, h); }
+    if (id === 'migrator') {
+      R(0, 0, 10, 16, '#2aa198');
+      R(0, 0, 1, 16, '#16706a'); R(9, 0, 1, 16, '#16706a'); R(0, 15, 10, 1, '#16706a');
+      R(4, 1, 2, 2, '#a8f0e8'); R(4, 4, 2, 2, '#a8f0e8'); R(3, 6, 4, 2, '#a8f0e8');
+      R(2, 8, 6, 2, '#a8f0e8'); R(3, 10, 4, 2, '#a8f0e8'); R(4, 12, 2, 2, '#a8f0e8');
+      R(4, 8, 2, 2, '#e8fffc');
+    } else if (id === 'anniversary15') {
+      R(0, 0, 10, 16, '#b3202e');
+      R(0, 0, 1, 16, '#f5c542'); R(9, 0, 1, 16, '#f5c542'); R(0, 0, 10, 1, '#f5c542'); R(0, 15, 10, 1, '#f5c542');
+      R(2, 4, 1, 8, '#f5c542'); R(1, 4, 1, 1, '#f5c542'); R(1, 8, 2, 1, '#f5c542');
+      R(5, 4, 3, 1, '#f5c542'); R(5, 5, 1, 3, '#f5c542'); R(5, 7, 3, 1, '#f5c542');
+      R(7, 8, 1, 3, '#f5c542'); R(5, 11, 3, 1, '#f5c542');
+    } else if (id === 'cherry') {
+      R(0, 0, 10, 16, '#ffc2d1');
+      R(0, 0, 1, 16, '#e8769a'); R(9, 0, 1, 16, '#e8769a'); R(0, 0, 10, 1, '#e8769a'); R(0, 15, 10, 1, '#e8769a');
+      R(2, 3, 2, 2, '#fff5f8'); R(6, 6, 2, 2, '#fff5f8'); R(3, 10, 2, 2, '#fff5f8'); R(6, 12, 2, 2, '#fff5f8');
+      R(3, 4, 1, 1, '#e8769a'); R(6, 10, 1, 1, '#e8769a'); R(2, 12, 1, 1, '#ff8fb0'); R(7, 8, 1, 1, '#ff8fb0');
+    } else if (id === 'purpleheart') {
+      R(0, 0, 10, 16, '#2a1740');
+      R(0, 0, 1, 16, '#4b2a6b'); R(9, 0, 1, 16, '#4b2a6b'); R(0, 0, 10, 1, '#4b2a6b'); R(0, 15, 10, 1, '#4b2a6b');
+      R(2, 4, 2, 2, '#c06bff'); R(6, 4, 2, 2, '#c06bff'); R(1, 6, 8, 2, '#c06bff');
+      R(2, 8, 6, 2, '#c06bff'); R(3, 10, 4, 2, '#c06bff'); R(4, 12, 2, 2, '#c06bff');
+      R(3, 6, 1, 1, '#e3b5ff'); R(4, 8, 1, 1, '#e3b5ff');
+    } else if (id === 'twitch') {
+      R(0, 0, 10, 16, '#6441a5');
+      R(0, 0, 1, 16, '#4a2f7d'); R(9, 0, 1, 16, '#4a2f7d'); R(0, 0, 10, 1, '#4a2f7d'); R(0, 15, 10, 1, '#4a2f7d');
+      R(2, 3, 6, 2, '#ffffff'); R(2, 5, 1, 4, '#ffffff'); R(3, 9, 4, 1, '#ffffff'); R(7, 5, 1, 2, '#ffffff');
+      R(4, 5, 1, 3, '#6441a5'); R(6, 5, 1, 3, '#6441a5');
+    } else if (id === 'tiktok') {
+      R(0, 0, 10, 16, '#101014');
+      R(0, 0, 1, 16, '#000000'); R(9, 0, 1, 16, '#000000');
+      R(2, 3, 2, 2, '#25f4ee'); R(3, 5, 2, 2, '#25f4ee'); R(5, 4, 1, 6, '#ffffff');
+      R(5, 9, 2, 2, '#fe2c55'); R(4, 11, 2, 2, '#fe2c55'); R(2, 12, 2, 1, '#25f4ee'); R(6, 2, 2, 1, '#fe2c55');
+    } else if (id === 'vanilla') {
+      R(0, 0, 10, 16, '#c8323f');
+      R(0, 0, 1, 16, '#8f1f2b'); R(9, 0, 1, 16, '#8f1f2b'); R(0, 0, 10, 1, '#8f1f2b'); R(0, 15, 10, 1, '#8f1f2b');
+      for (var y = 2; y < 14; y++) { R((y * 2) % 8, y, 2, 1, '#f3d9a4'); }
+      R(4, 7, 2, 2, '#ffffff');
+    } else if (id === 'minecon') {
+      R(0, 0, 10, 16, '#8e1b2c');
+      R(0, 0, 1, 16, '#f5c542'); R(9, 0, 1, 16, '#f5c542'); R(0, 0, 10, 1, '#f5c542'); R(0, 14, 10, 1, '#f5c542');
+      R(4, 4, 2, 2, '#f5c542'); R(3, 6, 4, 2, '#f5c542'); R(4, 8, 2, 2, '#f5c542'); R(4, 6, 2, 2, '#8e1b2c');
+      R(1, 10, 2, 1, '#f5c542'); R(7, 10, 2, 1, '#f5c542');
+    } else if (id === 'obsidian') {
+      R(0, 0, 10, 16, '#0f1422');
+      R(2, 0, 1, 16, '#1c2540'); R(7, 0, 1, 16, '#1c2540');
+      R(1, 5, 2, 4, '#e5394f'); R(4, 3, 2, 6, '#e5394f'); R(7, 5, 2, 4, '#e5394f');
+      R(1, 9, 8, 2, '#e5394f'); R(4, 3, 1, 1, '#ff6b7d'); R(4, 11, 2, 1, '#b8243a');
+    } else if (id === 'gold') {
+      R(0, 0, 10, 16, '#3b2404');
+      R(0, 0, 10, 2, '#f5b942'); R(0, 5, 10, 2, '#f5b942'); R(0, 10, 10, 2, '#f5b942'); R(0, 14, 10, 2, '#f5b942');
+      R(4, 6, 2, 4, '#ffe08a'); R(3, 7, 4, 2, '#ffe08a'); R(4, 7, 2, 2, '#f5b942');
+    } else if (id === 'crystal') {
+      R(0, 0, 10, 16, '#2e1065');
+      R(0, 0, 1, 16, '#7c3aed'); R(9, 0, 1, 16, '#7c3aed'); R(0, 0, 10, 1, '#7c3aed'); R(0, 15, 10, 1, '#7c3aed');
+      R(4, 2, 2, 10, '#a5f3fc'); R(3, 5, 1, 5, '#c4b5fd'); R(6, 4, 1, 7, '#c4b5fd');
+      R(4, 4, 2, 2, '#ffffff'); R(2, 8, 1, 4, '#c4b5fd'); R(7, 7, 1, 5, '#c4b5fd'); R(4, 12, 2, 1, '#7c3aed');
+    }
+    return c.toDataURL('image/png');
+  }
+
+  function makeCapeUrl(cape) {
+    if (!cape || cape.id === 'none') return null;
+    if (!presetCapeUrls[cape.id]) presetCapeUrls[cape.id] = renderCapeArt(cape.id, true);
     return presetCapeUrls[cape.id];
+  }
+
+  function makeCapePreviewUrl(capeId) {
+    if (!capeId || capeId === 'none' || capeId === 'custom') return null;
+    if (!presetCapePreviews[capeId]) presetCapePreviews[capeId] = renderCapeArt(capeId, false);
+    return presetCapePreviews[capeId];
   }
 
   // Default-skin accounts: try their real Minecraft skin from Minotar. When the network or the
@@ -295,25 +404,178 @@
 
   function skinUrlFor(account, skinId) {
     var id = skinId || (account ? account.skin : 'crimson') || 'crimson';
-    if (id === 'custom') return account && account.skinUrl ? account.skinUrl : makePresetSkinUrl(skinPresets[0], '');
+    if (id === 'custom') return account && account.skinUrl ? account.skinUrl : makePresetSkinUrl(legacySkinPalettes[0], '');
     if (id === 'crimson' && account && account.name) {
       var key = String(account.name).toLowerCase();
       if (realSkinUrls[key]) return realSkinUrls[key];
       probeRealSkin(account.name);
+      var pal0 = legacySkinPalettes[0];
+      return makePresetSkinUrl(pal0, '');
     }
     var preset = null;
-    for (var i = 0; i < skinPresets.length; i++) if (skinPresets[i].id === id) preset = skinPresets[i];
-    return makePresetSkinUrl(preset || skinPresets[0], '');
+    for (var i = 0; i < legacySkinPalettes.length; i++) if (legacySkinPalettes[i].id === id) preset = legacySkinPalettes[i];
+    return makePresetSkinUrl(preset || legacySkinPalettes[0], '');
   }
 
   function capeUrlFor(account, capeId) {
     var id = capeId || (account ? account.cape : 'obsidian') || 'obsidian';
+    if (id === 'custom') return account && account.capeUrl ? account.capeUrl : makeCapeUrl(capePresets[0]);
     var cape = null;
     for (var i = 0; i < capePresets.length; i++) if (capePresets[i].id === id) cape = capePresets[i];
     return makeCapeUrl(cape || capePresets[0]);
   }
 
-  // Live WebGL viewer: only the center carousel character uses it.
+  // ------------------------------------------------------------------ looks remote image helpers
+
+  function urlToDataUrl(url) {
+    return fetch(url, { mode: 'cors', cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+      .then(function (blob) {
+        if (!blob || blob.size < 64) throw new Error('empty image');
+        return new Promise(function (resolve, reject) {
+          var fr = new FileReader();
+          fr.onload = function () { resolve(String(fr.result)); };
+          fr.onerror = function () { reject(new Error('read failed')); };
+          fr.readAsDataURL(blob);
+        });
+      });
+  }
+
+  // Loads a real skin PNG: mc-heads.net first, minotar.net as fallback.
+  function fetchSkinDataUrl(username) {
+    return urlToDataUrl('https://mc-heads.net/skin/' + encodeURIComponent(username))
+      .catch(function () { return urlToDataUrl('https://minotar.net/skin/' + encodeURIComponent(username)); });
+  }
+
+  // Converts any cape image (64x32 texture, 128x64, or a raw 10x16 / 46x22 cape picture)
+  // into a valid 64x32 Minecraft cape texture.
+  function normalizeCapeImage(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = 64; c.height = 32;
+          var g = c.getContext('2d');
+          g.imageSmoothingEnabled = false;
+          if (img.naturalWidth === 64 && img.naturalHeight === 32) g.drawImage(img, 0, 0);
+          else if (img.naturalWidth === 128 && img.naturalHeight === 64) g.drawImage(img, 0, 0, 64, 32);
+          else g.drawImage(img, 1, 1, 10, 16);
+          resolve(c.toDataURL('image/png'));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = function () { reject(new Error('Could not read the cape image.')); };
+      img.src = dataUrl;
+    });
+  }
+
+  function makeCapePreviewFromTexture(textureUrl) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = 10; c.height = 16;
+          var g = c.getContext('2d');
+          g.imageSmoothingEnabled = false;
+          g.drawImage(img, -1, -1);
+          resolve(c.toDataURL('image/png'));
+        } catch (e) { resolve(''); }
+      };
+      img.onerror = function () { resolve(''); };
+      img.src = textureUrl;
+    });
+  }
+
+  function makeFallbackHeadUrl(name) {
+    var c = document.createElement('canvas');
+    c.width = 48; c.height = 48;
+    var g = c.getContext('2d');
+    var palette = ['#e5394f', '#2563eb', '#2fc96b', '#f59e0b', '#7c3aed', '#0ea5e9'];
+    var idx = 0;
+    for (var i = 0; i < name.length; i++) idx = (idx + name.charCodeAt(i)) % palette.length;
+    g.fillStyle = '#101624'; g.fillRect(0, 0, 48, 48);
+    g.fillStyle = palette[idx]; g.fillRect(4, 4, 40, 40);
+    g.fillStyle = '#0b0f19'; g.fillRect(12, 16, 6, 6); g.fillRect(30, 16, 6, 6);
+    g.fillStyle = '#eef2f8'; g.fillRect(14, 32, 20, 4);
+    return c.toDataURL('image/png');
+  }
+
+  // Skinview3d lighting: global 1.1 + camera 0.65 keeps true crisp Minecraft colors
+  // (the old 3.2 lighting washed every skin out to solid white).
+  function applySkinLighting(viewer) {
+    try {
+      if (viewer.globalLight) viewer.globalLight.intensity = 1.1;
+      if (viewer.cameraLight) viewer.cameraLight.intensity = 0.65;
+    } catch (e) { }
+  }
+
+  // Pure Three.js bone rotations (no external files). kind: hero | left | right | looks.
+  function applyPose(player, kind, t) {
+    if (!player || !player.skin) return;
+    var skin = player.skin;
+    var cape = player.cape;
+    var breath = Math.sin(t || 0);
+    if (kind === 'hero') {
+      // Confident ~18 degree PvP idle stance with a slow breathing cycle.
+      player.rotation.y = 0.314;
+      player.position.y = 0.16 * breath;
+      skin.body.rotation.x = 0.028 * breath;
+      skin.head.rotation.y = 0.09 * Math.sin(t * 0.5);
+      skin.head.rotation.x = -0.05;
+      skin.rightArm.rotation.x = -0.62 + 0.06 * breath;
+      skin.rightArm.rotation.z = -0.20;
+      skin.leftArm.rotation.x = -0.30 - 0.05 * breath;
+      skin.leftArm.rotation.z = 0.34;
+      skin.rightLeg.rotation.x = 0.12;
+      skin.rightLeg.rotation.z = 0.05;
+      skin.leftLeg.rotation.x = -0.14;
+      skin.leftLeg.rotation.z = -0.07;
+      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.02 * Math.sin(t);
+    } else if (kind === 'left') {
+      // Slight wave / ready arm pose.
+      player.rotation.y = 0.314;
+      player.position.y = 0.14 * breath;
+      skin.head.rotation.y = 0.14;
+      skin.rightArm.rotation.x = -0.22;
+      skin.rightArm.rotation.z = -1.05 + 0.10 * Math.sin(t * 2);
+      skin.leftArm.rotation.x = 0.10 * breath;
+      skin.leftArm.rotation.z = 0.16;
+      skin.rightLeg.rotation.x = 0.08;
+      skin.leftLeg.rotation.x = -0.06;
+      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.015 * breath;
+    } else if (kind === 'right') {
+      // Relaxed angled guard pose.
+      player.rotation.y = 0.314;
+      player.position.y = 0.12 * breath;
+      skin.head.rotation.y = -0.12;
+      skin.body.rotation.x = 0.02 * breath;
+      skin.rightArm.rotation.x = -0.30;
+      skin.rightArm.rotation.z = -0.38;
+      skin.leftArm.rotation.x = -0.34;
+      skin.leftArm.rotation.z = 0.52 + 0.05 * Math.sin(t);
+      skin.rightLeg.rotation.x = 0.10;
+      skin.leftLeg.rotation.x = -0.10;
+      if (cape) cape.rotation.x = 0.07 * Math.PI;
+    } else {
+      // Looks live preview: gentle idle breathing only (facing is user controlled).
+      skin.leftArm.rotation.z = 0.03 * Math.cos(t * 2) + 0.02 * Math.PI;
+      skin.rightArm.rotation.z = 0.03 * Math.cos(t * 2 + Math.PI) - 0.02 * Math.PI;
+      skin.body.rotation.x = 0.015 * breath;
+      if (cape) cape.rotation.x = 0.01 * Math.sin(t * 2) + 0.06 * Math.PI;
+    }
+  }
+
+  function makePoseAnimation(kind) {
+    if (!window.skinview3d || !skinview3d.PlayerAnimation) return null;
+    class PoseAnimation extends skinview3d.PlayerAnimation {
+      constructor() { super(); this.speed = 1; }
+      animate(player) { applyPose(player, kind, this.progress); }
+    }
+    return new PoseAnimation();
+  }
+
+  // Live WebGL viewer for the center hero character.
   var heroViewer = null;
   var heroViewerCanvas = null;
   var heroViewerKey = '';
@@ -340,27 +602,23 @@
     disposeHeroViewer();
     if (!window.skinview3d) return;
     try {
+      var heroAnim = makePoseAnimation('hero');
       heroViewer = new skinview3d.SkinViewer({
         canvas: canvas,
-        width: 200,
-        height: 280,
+        width: 260,
+        height: 340,
         background: null,
-        animation: new skinview3d.IdleAnimation(),
-        zoom: 0.9,
+        animation: heroAnim || new skinview3d.IdleAnimation(),
+        zoom: 0.96,
         fov: 45
       });
-      // Brighter, cleaner lighting for the live hero model (defaults: global 3.0, camera 0.6).
-      try {
-        if (heroViewer.globalLight) heroViewer.globalLight.intensity = 3.2;
-        if (heroViewer.cameraLight) heroViewer.cameraLight.intensity = 0.85;
-      } catch (e) { }
+      applySkinLighting(heroViewer);
       heroViewer.autoRotate = false;
       heroViewer.controls.enableRotate = true;
       heroViewer.controls.enableZoom = false;
       heroViewer.controls.enablePan = false;
       heroViewer.controls.enableDamping = true;
-      // Default camera: ~25 degree tilted 3/4 view, raised front-right.
-      heroViewer.playerObject.rotation.y = -0.42;
+      heroViewer.playerObject.rotation.y = 0.314;
       heroViewer.camera.position.set(16, 18, heroViewer.camera.position.z || 55);
       heroViewer.controls.update();
       loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
@@ -373,30 +631,83 @@
     }
   }
 
-  // Lightweight cached 3D snapshot for side carousel characters and the Looks preview.
-  function getSnapshot(skinUrl, capeUrl) {
+  // Live draggable 360 degree Looks preview viewer.
+  var looksViewer = null;
+  var looksViewerCanvas = null;
+  var looksViewerKey = '';
+
+  function disposeLooksViewer() {
+    if (looksViewer) {
+      try { looksViewer.dispose(); } catch (e) { }
+      looksViewer = null;
+      looksViewerCanvas = null;
+      looksViewerKey = '';
+    }
+  }
+
+  function ensureLooksViewer(canvas, skinUrl, capeUrl) {
+    if (!window.skinview3d || !canvas) return;
+    if (!looksViewer || looksViewerCanvas !== canvas) {
+      disposeLooksViewer();
+      try {
+        var looksAnim = makePoseAnimation('looks');
+        looksViewer = new skinview3d.SkinViewer({
+          canvas: canvas,
+          width: 240,
+          height: 320,
+          background: null,
+          animation: looksAnim || new skinview3d.IdleAnimation(),
+          zoom: 0.92,
+          fov: 45
+        });
+        applySkinLighting(looksViewer);
+        looksViewer.autoRotate = false;
+        looksViewer.controls.enableRotate = true;
+        looksViewer.controls.enableZoom = false;
+        looksViewer.controls.enablePan = false;
+        looksViewer.controls.enableDamping = true;
+        looksViewerCanvas = canvas;
+        looksViewerKey = '';
+      } catch (e) {
+        looksViewer = null;
+        looksViewerCanvas = null;
+        looksViewerKey = '';
+        return;
+      }
+    }
     var key = skinUrl + '|' + (capeUrl || 'none');
+    if (looksViewerKey !== key) {
+      loadViewerSkinCape(looksViewer, skinUrl, capeUrl);
+      looksViewerKey = key;
+    }
+    try {
+      looksViewer.playerObject.rotation.y = state.looksFacingBack ? Math.PI : 0;
+      looksViewer.controls.update();
+    } catch (e) { }
+  }
+
+  // Lightweight cached 3D snapshot for side carousel characters.
+  function getSnapshot(skinUrl, capeUrl, pose) {
+    pose = pose || 'side';
+    var key = pose + '|' + skinUrl + '|' + (capeUrl || 'none');
     if (snapshotCache[key]) return Promise.resolve(snapshotCache[key]);
     if (snapshotPending[key]) return snapshotPending[key];
     snapshotPending[key] = new Promise(function (resolve) {
       if (!window.skinview3d) { resolve(null); return; }
       try {
         var canvas = document.createElement('canvas');
-        canvas.width = 220; canvas.height = 300;
+        canvas.width = 260; canvas.height = 340;
         var v = new skinview3d.SkinViewer({
-          canvas: canvas, width: 220, height: 300, background: null,
-          renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.92
+          canvas: canvas, width: 260, height: 340, background: null,
+          renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.96
         });
-        try {
-          if (v.globalLight) v.globalLight.intensity = 3.2;
-          if (v.cameraLight) v.cameraLight.intensity = 0.85;
-        } catch (e0) { }
+        applySkinLighting(v);
         Promise.resolve(v.loadSkin(skinUrl, { model: 'auto-detect' }))
           .then(function () { return capeUrl ? v.loadCape(capeUrl) : v.loadCape(null); })
           .catch(function () { })
           .then(function () {
             try {
-              v.playerObject.rotation.y = -0.42;
+              applyPose(v.playerObject, pose === 'side' ? 'left' : pose, 0.8);
               v.camera.position.set(14, 18, v.camera.position.z || 55);
               v.controls.update();
               v.render();
@@ -535,7 +846,7 @@
     var activeIdx = 0;
     for (var ai = 0; ai < state.accounts.length; ai++) if (state.accounts[ai].active) { activeIdx = ai; break; }
     var stageW = stage.clientWidth || 680;
-    var spread = Math.min(182, Math.max(122, stageW * 0.275));
+    var spread = Math.min(205, Math.max(140, stageW * 0.30));
 
     var currentIds = {};
     state.accounts.forEach(function (a) { currentIds[a.id] = true; });
@@ -574,8 +885,8 @@
 
       var x = 0, y = 0, sc = 1, op = 1, zi = 30, pe = 'auto';
       if (isCenter) { x = 0; y = -2; sc = 1; op = 1; zi = 30; }
-      else if (absOff === 1) { x = offset * spread; y = 22; sc = 0.68; op = 0.80; zi = 20; }
-      else if (absOff === 2) { x = Math.sign(offset) * (spread * 1.56); y = 42; sc = 0.46; op = 0.34; zi = 10; }
+      else if (absOff === 1) { x = offset * spread; y = 22; sc = 0.78; op = 0.90; zi = 20; }
+      else if (absOff === 2) { x = Math.sign(offset) * (spread * 1.56); y = 42; sc = 0.52; op = 0.40; zi = 10; }
       else { x = Math.sign(offset) * (spread * 1.9); y = 50; sc = 0.32; op = 0; zi = 1; pe = 'none'; }
 
       node.classList.toggle('is-center', isCenter);
@@ -589,7 +900,8 @@
         ? '<span class="skins-pill char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 hover:bg-[#e5394f] border border-[#e5394f]/65 text-[10px] font-semibold text-white shadow-lg backdrop-blur-sm flex items-center gap-1 transition-colors" style="pointer-events:auto;cursor:pointer"><span>&#10024; Skins &amp; Capes</span></span>'
         : '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 border border-[#222c41] text-[10px] font-semibold text-white shadow-lg flex items-center gap-1" style="pointer-events:none"><span class="text-[#e5394f]">&#8646;</span> Switch</span>';
 
-      var renderKey = (isCenter ? 'c|' : 's|') + skinUrl + '|' + (capeUrl || 'none') + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0');
+      var sidePose = offset < 0 ? 'left' : 'right';
+      var renderKey = (isCenter ? 'c|hero|' : 's|' + sidePose + '|') + skinUrl + '|' + (capeUrl || 'none') + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0');
       if (node.dataset.renderKey === renderKey) return;
       node.dataset.renderKey = renderKey;
 
@@ -597,21 +909,21 @@
         node.innerHTML = '<div class="carousel-inner">' +
           '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span>' +
           (acc.googleLinked ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-[#f5b942]/20 text-[#f5b942] font-mono">SYNCED</span>' : '') + '</div>' +
-          '<div class="char3d-center" style="width:200px;height:280px"><canvas id="heroSkinCanvas" width="200" height="280" style="display:block;width:200px;height:280px;cursor:grab"></canvas></div>' +
+          '<div class="char3d-center" style="width:260px;height:340px"><canvas id="heroSkinCanvas" width="260" height="340" style="display:block;width:260px;height:340px;cursor:grab;filter:drop-shadow(0 0 12px rgba(255,255,255,0.16)) drop-shadow(0 16px 24px rgba(0,0,0,0.75));"></canvas></div>' +
           pillHtml + '</div>';
         var canvas = node.querySelector('#heroSkinCanvas');
         if (canvas) ensureHeroViewer(canvas, skinUrl, capeUrl);
       } else {
         node.innerHTML = '<div class="carousel-inner">' +
           '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span></div>' +
-          '<div class="char3d-side" style="width:200px;height:280px;display:flex;align-items:center;justify-content:center"><img class="char-snap" width="174" height="238" alt="" style="opacity:0.001" /></div>' +
+          '<div class="char3d-side" style="width:260px;height:340px;display:flex;align-items:center;justify-content:center"><img class="char-snap" width="238" height="312" alt="" style="opacity:0.001;filter:drop-shadow(0 14px 22px rgba(0,0,0,0.7));" /></div>' +
           pillHtml + '</div>';
         var img = node.querySelector('.char-snap');
-        (function (image, sUrl, cUrl) {
-          getSnapshot(sUrl, cUrl).then(function (url) {
+        (function (image, sUrl, cUrl, pose) {
+          getSnapshot(sUrl, cUrl, pose).then(function (url) {
             if (url && image && document.body.contains(image)) { image.src = url; image.style.opacity = '1'; }
           });
-        })(img, skinUrl, capeUrl);
+        })(img, skinUrl, capeUrl, sidePose);
       }
     });
   }
@@ -1028,6 +1340,164 @@
 
   // ------------------------------------------------------------------ looks
 
+  function bindImageFallbacks(root) {
+    if (!root) return;
+    root.querySelectorAll('img[data-fallback]').forEach(function (img) {
+      img.addEventListener('error', function () {
+        var fb = img.dataset.fallback;
+        if (fb && img.src !== fb) img.src = fb;
+      });
+    });
+  }
+
+  function updateLooksApplyButton() {
+    var btn = $('looksApplySearchBtn');
+    if (!btn) return;
+    var p = state.looksPreviewApply;
+    if (!p) { btn.classList.add('hidden'); return; }
+    btn.classList.remove('hidden');
+    btn.textContent = p.type === 'cape' ? 'Apply Previewed Cape' : 'Apply Previewed Skin';
+  }
+
+  function applyPreviewed() {
+    var acc = getActiveAccount();
+    if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+    var p = state.looksPreviewApply;
+    if (!p) { showToast('Search for a skin or cape first.', true); return; }
+    if (p.type === 'skin') {
+      send('uploadSkin', { accountId: acc.id, dataUrl: p.dataUrl }, 60000).then(function () {
+        state.looksSkinPreviewUrl = p.dataUrl;
+        state.looksPreviewApply = null;
+        updateLooksApplyButton();
+        renderLooks();
+        showToast('Applied ' + p.label + ' skin to ' + acc.name + '!');
+      }).catch(function (err) { showToast(err.message, true); });
+    } else if (p.type === 'cape') {
+      send('uploadCape', { accountId: acc.id, dataUrl: p.dataUrl }, 60000).then(function () {
+        state.looksCapePreviewUrl = p.dataUrl;
+        state.looksPreviewApply = null;
+        updateLooksApplyButton();
+        renderLooks();
+        showToast('Applied ' + p.label + ' cape to ' + acc.name + '!');
+      }).catch(function (err) { showToast(err.message, true); });
+    }
+  }
+
+  function applyCapeDataUrl(dataUrl, label) {
+    var acc = getActiveAccount();
+    if (!acc) { showToast('Add a Minecraft account first.', true); return Promise.reject(new Error('Add a Minecraft account first.')); }
+    state.looksCapePreviewUrl = dataUrl;
+    state.looksPreviewApply = null;
+    updateLooksApplyButton();
+    renderLooks();
+    return send('uploadCape', { accountId: acc.id, dataUrl: dataUrl }, 60000).then(function () {
+      state.looksCapePreviewUrl = dataUrl;
+      renderLooks();
+      showToast('Applied ' + label + ' cape to ' + acc.name + '!');
+    }).catch(function (err) { showToast(err.message, true); throw err; });
+  }
+
+  function applyGallerySkin(btn) {
+    var acc = getActiveAccount();
+    if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+    var username = btn.dataset.skinIgn || '';
+    var name = btn.dataset.skinName || username;
+    if (!username) { showToast('Skin username missing.', true); return; }
+    btn.disabled = true;
+    showToast('Loading ' + name + "'s real skin...");
+    fetchSkinDataUrl(username).then(function (dataUrl) {
+      state.looksSkinPreviewUrl = dataUrl;
+      state.looksPreviewApply = null;
+      state.looksFacingBack = false;
+      return send('uploadSkin', { accountId: acc.id, dataUrl: dataUrl }, 60000).then(function () {
+        state.looksSkinPreviewUrl = dataUrl;
+        updateLooksApplyButton();
+        renderLooks();
+        showToast('Applied ' + name + "'s real skin to " + acc.name + '!');
+      });
+    }).catch(function (err) {
+      showToast(err.message || 'Could not load this skin.', true);
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function previewSearchedSkin(rawName) {
+    var username = String(rawName || '').trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9_]{2,16}$/.test(username)) { showToast('Type a valid Minecraft username (2-16 letters, numbers or _).', true); return; }
+    var box = $('skinSearchResult');
+    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">Loading ' + esc(username) + '&#39;s real skin...</div>'; }
+    var seq = ++state.looksSearchSeq;
+    fetchSkinDataUrl(username).then(function (dataUrl) {
+      if (seq !== state.looksSearchSeq) return;
+      state.looksSkinPreviewUrl = dataUrl;
+      state.looksPreviewApply = { type: 'skin', dataUrl: dataUrl, label: username };
+      state.looksFacingBack = false;
+      renderLooks();
+      if (!box) return;
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="pvp-card p-3 flex items-center justify-between gap-3 border-[#e5394f]/50">' +
+        '<div class="flex items-center gap-3"><img src="https://mc-heads.net/body/' + encodeURIComponent(username) + '/100" data-fallback="' + makeFallbackHeadUrl(username) + '" alt="" class="h-16 w-12 object-contain rounded-lg bg-[#101624]" />' +
+        '<div><div class="text-sm font-bold text-white">' + esc(username) + '</div><div class="text-[11px] text-[#8f9bb3]">Loaded in the live 3D preview. Click Apply to use this skin.</div></div></div>' +
+        '<button type="button" id="skinSearchApplyBtn" class="px-3.5 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Skin</button></div>';
+      bindImageFallbacks(box);
+      var applyBtn = $('skinSearchApplyBtn');
+      if (applyBtn) { markBound(applyBtn, 'click'); applyBtn.addEventListener('click', applyPreviewed); }
+    }).catch(function () {
+      if (seq !== state.looksSearchSeq) return;
+      if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#ff6b7d]">Could not find a skin for ' + esc(username) + '. Try another username.</div>'; }
+      showToast('Could not load the skin for ' + username + '.', true);
+    });
+  }
+
+  function previewSearchedCapes(rawName) {
+    var username = String(rawName || '').trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9_]{2,16}$/.test(username)) { showToast('Type a valid Minecraft username (2-16 letters, numbers or _).', true); return; }
+    var box = $('capeSearchResult');
+    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">Checking capes for ' + esc(username) + '...</div>'; }
+    var seq = ++state.looksSearchSeq;
+    fetch('https://api.capes.dev/load/' + encodeURIComponent(username))
+      .then(function (r) { if (!r.ok) throw new Error('capes.dev returned ' + r.status); return r.json(); })
+      .then(function (data) {
+        if (seq !== state.looksSearchSeq) return;
+        if (!data || data.success === false) throw new Error((data && data.error) ? data.error : 'Player not found on capes.dev.');
+        var labels = { minecraft: 'Minecraft', optifine: 'OptiFine', labymod: 'LabyMod', minecraftcapes: 'MinecraftCapes', '5zig': '5zig', tlauncher: 'TLauncher', skinmc: 'SkinMC' };
+        var entries = [];
+        Object.keys(labels).forEach(function (k) {
+          var e = data[k];
+          if (e && e.exists && (e.imageUrl || e.capeUrl)) entries.push({ service: k, label: labels[k], imageUrl: e.imageUrl || e.capeUrl });
+        });
+        if (!box) return;
+        if (!entries.length) {
+          box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">No capes found for ' + esc(username) + ' on Minecraft, OptiFine, LabyMod or MinecraftCapes.</div>';
+          return;
+        }
+        box.innerHTML = '<div class="pvp-card p-3 space-y-2"><div class="text-xs font-bold text-white">Capes found for ' + esc(username) + '</div>' +
+          entries.map(function (e, idx) {
+            return '<div class="flex items-center justify-between gap-3 rounded-lg bg-[#101624] border border-[#222c41] p-2">' +
+              '<div class="flex items-center gap-3"><div class="w-10 h-16 rounded bg-[#070a12] border border-[#222c41] overflow-hidden flex items-center justify-center"><img src="' + esc(e.imageUrl) + '" alt="" style="max-width:100%;max-height:100%;image-rendering:pixelated" /></div>' +
+              '<div><div class="text-xs font-bold text-white">' + esc(e.label) + ' Cape</div><div class="text-[10px] text-[#8f9bb3]">' + esc(username) + '</div></div></div>' +
+              '<button type="button" data-cape-search-apply="' + idx + '" class="cape-search-apply-btn px-3 py-1.5 rounded-lg btn-crimson text-[11px] font-bold cursor-pointer">Apply</button></div>';
+          }).join('') + '</div>';
+        box.querySelectorAll('.cape-search-apply-btn').forEach(function (b) {
+          markBound(b, 'click');
+          b.addEventListener('click', function () {
+            var e = entries[Number(b.dataset.capeSearchApply)];
+            if (!e) return;
+            b.disabled = true; b.textContent = 'Loading...';
+            urlToDataUrl(e.imageUrl).then(normalizeCapeImage).then(function (dataUrl) {
+              return applyCapeDataUrl(dataUrl, e.label + ' (' + username + ')');
+            }).catch(function (err) {
+              b.disabled = false; b.textContent = 'Apply';
+              if (err && err.message) showToast(err.message, true);
+            });
+          });
+        });
+      })
+      .catch(function (err) {
+        if (seq !== state.looksSearchSeq) return;
+        if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#ff6b7d]">' + esc(err.message || 'Could not load capes.') + '</div>'; }
+      });
+  }
+
   function renderLooks() {
     var acc = getActiveAccount();
     var activeSkinId = acc ? (acc.skin || 'crimson') : 'crimson';
@@ -1035,51 +1505,75 @@
     var sGrid = $('skinPresetGrid');
     sGrid.innerHTML = skinPresets.map(function (s) {
       var on = activeSkinId === s.id;
-      return '<button data-skin="' + s.id + '" class="skin-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
-        '<div class="w-full h-9 rounded-lg mb-2 flex items-end justify-end p-1.5" style="background:linear-gradient(135deg,' + s.torso + ',' + s.accent + ');"><span class="px-1.5 py-0.5 rounded bg-black/55 text-[9px] font-bold text-white/90 uppercase">' + s.tag + '</span></div>' +
-        '<div class="text-xs font-bold text-white truncate">' + s.name + '</div></button>';
+      var fallback = makeFallbackHeadUrl(s.name);
+      return '<button type="button" data-skin-ign="' + esc(s.ign) + '" data-skin-name="' + esc(s.name) + '" class="skin-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
+        '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><img src="https://mc-heads.net/body/' + encodeURIComponent(s.ign) + '/100" data-fallback="' + fallback + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
+        '<div class="text-xs font-bold text-white truncate">' + esc(s.name) + '</div>' +
+        '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag) + '</div></button>';
     }).join('');
-    if (acc && acc.skin === 'custom') {
-      sGrid.insertAdjacentHTML('afterbegin', '<button data-skin="custom" class="skin-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
-        '<div class="w-full h-9 rounded-lg mb-2 flex items-center justify-center bg-gradient-to-br from-[#9333ea] to-[#1e1b4b] text-white text-xs font-bold">.PNG</div><div class="text-xs font-bold text-white truncate">Uploaded Skin</div></button>');
+    if (acc && acc.skin === 'custom' && acc.skinUrl) {
+      sGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-skin-custom="1" class="skin-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
+        '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><img src="' + esc(acc.skinUrl) + '" alt="" class="h-24 object-contain" /></div>' +
+        '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Skin</div><div class="text-[10px] text-[#8f9bb3]">Current</div></button>');
     }
+    bindImageFallbacks(sGrid);
 
     var cGrid = $('capePresetGrid');
     cGrid.innerHTML = capePresets.map(function (c) {
       var on = activeCapeId === c.id;
-      return '<button data-cape="' + c.id + '" class="cape-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
-        '<div class="w-full h-9 rounded-lg mb-2 flex items-end justify-end p-1.5 ' + (c.id === 'none' ? 'border border-dashed border-[#32415f] bg-[#101624]' : '') + '" style="' + (c.id === 'none' ? '' : 'background:linear-gradient(135deg,' + c.color + ',' + c.stripe + ');') + '"><span class="px-1.5 py-0.5 rounded bg-black/55 text-[9px] font-bold text-white/90 uppercase">' + c.tag + '</span></div>' +
-        '<div class="text-xs font-bold text-white truncate">' + c.name + '</div></button>';
+      var prev = makeCapePreviewUrl(c.id);
+      return '<button type="button" data-cape="' + c.id + '" class="cape-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
+        '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden">' +
+        (c.id === 'none' ? '<span class="text-[10px] font-bold text-[#8f9bb3] uppercase">No Cape</span>' : '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />') +
+        '</div><div class="text-xs font-bold text-white truncate">' + esc(c.name) + '</div><div class="text-[10px] text-[#8f9bb3] truncate">' + esc(c.tag) + '</div></button>';
     }).join('');
+    if (acc && acc.cape === 'custom' && acc.capeUrl) {
+      cGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-cape-custom="1" class="cape-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
+        '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><div style="width:40px;height:64px;overflow:hidden;position:relative"><img src="' + esc(acc.capeUrl) + '" alt="" style="position:absolute;left:-4px;top:-4px;width:256px;height:128px;image-rendering:pixelated" /></div></div>' +
+        '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Cape</div><div class="text-[10px] text-[#8f9bb3]">Current</div></button>');
+    }
 
-    var skin = null, cape = null;
-    for (var i = 0; i < skinPresets.length; i++) if (skinPresets[i].id === activeSkinId) skin = skinPresets[i];
-    for (var j = 0; j < capePresets.length; j++) if (capePresets[j].id === activeCapeId) cape = capePresets[j];
-    skin = skin || skinPresets[0];
-    cape = cape || capePresets[0];
-    $('looksActiveSummary').textContent = (activeSkinId === 'custom' ? 'Uploaded Skin' : skin.name) + ' \u2022 ' + cape.name;
+    var skinName = '';
+    if (activeSkinId === 'custom') skinName = 'Uploaded / Applied Skin';
+    else {
+      for (var i = 0; i < legacySkinPalettes.length; i++) if (legacySkinPalettes[i].id === activeSkinId) skinName = legacySkinPalettes[i].name;
+      if (!skinName) for (var i2 = 0; i2 < skinPresets.length; i2++) if (skinPresets[i2].id === activeSkinId) skinName = skinPresets[i2].name;
+    }
+    if (!skinName) skinName = legacySkinPalettes[0].name;
+    var capeName = 'Custom Cape';
+    for (var j = 0; j < capePresets.length; j++) if (capePresets[j].id === activeCapeId) capeName = capePresets[j].name;
+    if (activeCapeId === 'custom') capeName = 'Uploaded / Applied Cape';
+    $('looksActiveSummary').textContent = skinName + ' \u2022 ' + capeName;
+    var note = $('looksPreviewNote');
+    if (note) {
+      note.textContent = state.looksPreviewApply
+        ? 'Preview only \u2014 click "' + (state.looksPreviewApply.type === 'cape' ? 'Apply Previewed Cape' : 'Apply Previewed Skin') + '" to save it.'
+        : 'Drag the preview to rotate 360\u00b0. Click Front / Back to see your cape.';
+    }
+    updateLooksApplyButton();
 
-    // Looks preview: skinview3d snapshot (cached) so only the center character runs live WebGL.
-    var box = $('looksPreviewBox');
-    var skinUrl = skinUrlFor(acc, activeSkinId);
-    var capeUrl = capeUrlFor(acc, activeCapeId);
-    box.innerHTML = '<div style="width:144px;height:196px;display:flex;align-items:center;justify-content:center"><img id="looksPreviewImg" width="144" height="196" alt="Character preview" style="opacity:0.001" /></div>';
-    getSnapshot(skinUrl, capeUrl).then(function (url) {
-      var img = $('looksPreviewImg');
-      if (img && url) { img.src = url; img.style.opacity = '1'; }
-    });
+    // Live draggable 360 degree 3D preview.
+    var canvas = $('looksSkinCanvas');
+    var skinUrl = state.looksSkinPreviewUrl || skinUrlFor(acc, activeSkinId);
+    var capeUrl = state.looksCapePreviewUrl || capeUrlFor(acc, activeCapeId);
+    if (canvas) ensureLooksViewer(canvas, skinUrl, capeUrl);
 
     sGrid.querySelectorAll('.skin-pick-btn').forEach(function (b) {
       markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
-        send('setSkinPreset', { accountId: acc.id, skin: b.dataset.skin }).catch(function (err) { showToast(err.message, true); });
+        if (b.dataset.skinCustom) { showToast('Your uploaded skin is active.'); return; }
+        applyGallerySkin(b);
       });
     });
     cGrid.querySelectorAll('.cape-pick-btn').forEach(function (b) {
       markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        if (b.dataset.capeCustom) { showToast('Your custom cape is active.'); return; }
+        state.looksCapePreviewUrl = '';
+        state.looksPreviewApply = null;
+        updateLooksApplyButton();
         send('setCape', { accountId: acc.id, cape: b.dataset.cape }).catch(function (err) { showToast(err.message, true); });
       });
     });
@@ -1398,6 +1892,10 @@
       state.lbPending = {};
       state.friendsLoadedFor = '';
       state.friendsMessage = '';
+      state.looksSkinPreviewUrl = '';
+      state.looksCapePreviewUrl = '';
+      state.looksPreviewApply = null;
+      state.looksFacingBack = false;
       if (state.activeTab === 'play' || state.ready) refreshLeaderboard(state.lbFilter);
     }
     state.activeKey = key;
@@ -1916,6 +2414,9 @@
       clearTimeout(state.modSearchTimer);
       state.modSearchTimer = setTimeout(loadMods, 450);
     });
+    bind('modSearchInput', 'keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(state.modSearchTimer); loadMods(); }
+    });
     bind('filterInstalledBtn', 'click', function () {
       state.onlyInstalledMods = !state.onlyInstalledMods;
       var fb = $('filterInstalledBtn');
@@ -1944,6 +2445,8 @@
       if (!/\.png$/i.test(file.name)) { showToast('Skin must be a .png file.', true); return; }
       var r = new FileReader();
       r.onload = function () {
+        state.looksSkinPreviewUrl = '';
+        state.looksPreviewApply = null;
         send('uploadSkin', { accountId: acc.id, dataUrl: r.result }, 60000).then(function () {
           showToast('Custom skin applied to ' + acc.name + '!');
         }).catch(function (err) { showToast(err.message, true); });
@@ -1951,7 +2454,44 @@
       r.readAsDataURL(file);
       e.target.value = '';
     });
-    bind('looksBackPlayBtn', 'click', function () { switchTab('play'); });
+    bind('capeUploadInput', 'change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var acc = getActiveAccount();
+      if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+      if (!/\.png$/i.test(file.name)) { showToast('Cape must be a .png file.', true); return; }
+      var r = new FileReader();
+      r.onload = function () {
+        normalizeCapeImage(String(r.result)).then(function (norm) {
+          return applyCapeDataUrl(norm, 'Uploaded');
+        }).catch(function (err) { showToast(err.message || 'Could not read the cape image.', true); });
+      };
+      r.readAsDataURL(file);
+      e.target.value = '';
+    });
+    bind('skinSearchBtn', 'click', function () { previewSearchedSkin($('skinSearchInput') ? $('skinSearchInput').value : ''); });
+    bind('skinSearchInput', 'keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); previewSearchedSkin(e.target.value || ''); }
+    });
+    bind('capeSearchBtn', 'click', function () { previewSearchedCapes($('capeSearchInput') ? $('capeSearchInput').value : ''); });
+    bind('capeSearchInput', 'keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); previewSearchedCapes(e.target.value || ''); }
+    });
+    bind('looksApplySearchBtn', 'click', applyPreviewed);
+    bind('looksFlipBtn', 'click', function () {
+      state.looksFacingBack = !state.looksFacingBack;
+      try {
+        if (looksViewer) {
+          looksViewer.playerObject.rotation.y = state.looksFacingBack ? Math.PI : 0;
+          looksViewer.controls.update();
+        }
+      } catch (e) { }
+      showToast(state.looksFacingBack ? 'Showing the back (cape) view.' : 'Showing the front view.');
+    });
+    bind('looksBackPlayBtn', 'click', function () {
+      state.looksPreviewApply = null;
+      switchTab('play');
+    });
 
     // Add Account modal
     bind('openAddAccountModalBtn', 'click', function () {
@@ -2232,7 +2772,17 @@
         modsUnlocked: !!state.installed,
         friendsCount: state.friends.length,
         friendRequestCount: state.friendRequests.length,
-        friendsMessage: state.friendsMessage || ''
+        friendsMessage: state.friendsMessage || '',
+        skinCards: document.querySelectorAll('#skinPresetGrid .skin-pick-btn').length,
+        capeCards: document.querySelectorAll('#capePresetGrid .cape-pick-btn').length,
+        skinThumbReal: document.querySelectorAll('#skinPresetGrid .skin-pick-btn img[src^="https://mc-heads.net/body/"]').length,
+        capePreviews: document.querySelectorAll('#capePresetGrid .cape-pick-btn img[src^="data:image/png"]').length,
+        looksViewerLive: !!looksViewer,
+        looksLighting: (function () {
+          var v = looksViewer || heroViewer;
+          if (!v) return null;
+          return { global: v.globalLight ? v.globalLight.intensity : 0, camera: v.cameraLight ? v.cameraLight.intensity : 0 };
+        })()
       };
     },
     click: function (id) {

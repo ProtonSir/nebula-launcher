@@ -357,6 +357,124 @@ public static class SelfTestRunner
             $"pid={pid}, processAliveAfterStop={IsAlive(pid)}, running={GetBool(s, "running")}, phase={GetStr(s, "phase")}, runningBoxVisible={GetBool(s, "runningBoxVisible")}, playGroupVisible={GetBool(s, "playGroupVisible")}, timer={GetInt(s, "timerSec")}, playText=\"{GetStr(s, "playText")}\"");
     }
 
+    /// <summary>Safe, non-destructive task checks (--self-test-tasks): backup, live Modrinth, IGN rejection, Looks tab.</summary>
+    public static async Task RunTasksAsync(MainForm form, CliOptions options)
+    {
+        string resultPath = Path.Combine(AppPaths.LogsDir, "selftest-tasks.txt");
+        var lines = new List<string>();
+        int checks = 0;
+        int failed = 0;
+        void Check(string name, bool ok, string detail)
+        {
+            checks++;
+            if (!ok) failed++;
+            string line = (ok ? "PASS" : "FAIL") + " | " + name + " | " + detail;
+            lines.Add(line);
+            Log.Info("SELFTEST-TASKS " + line);
+            File.WriteAllLines(resultPath, lines);
+        }
+
+        try
+        {
+            bool ready = false;
+            for (int i = 0; i < 250; i++)
+            {
+                string v = await form.ExecuteScriptAsync("window.__pvpTest && window.__pvpTest.ready === true");
+                if (v == "true") { ready = true; break; }
+                await Task.Delay(200);
+            }
+            if (!ready)
+            {
+                Check("webview-page-ready", false, "page did not become ready in 50 s");
+                Finish(form, lines, checks, failed, resultPath);
+                return;
+            }
+
+            // 1. Backup file must exist and hold the original website app.js.
+            string backup = @"C:\Users\lenovo\Downloads\mods pro - Copy\practicebots-src\backups\web-leaderboard-app-before-ign-check.js";
+            long backupBytes = File.Exists(backup) ? new FileInfo(backup).Length : 0;
+            Check("backup-web-leaderboard-ign-check-exists", backupBytes > 1000, $"path={backup}, bytes={backupBytes}");
+
+            // 2. Live Modrinth search must return real non-empty results for mods, resourcepacks and shaders.
+            var modrinth = new ModrinthService(Net.Client);
+            foreach (string cat in new[] { "mods", "resourcepacks", "shaders" })
+            {
+                try
+                {
+                    List<ModrinthHit> hits = await modrinth.SearchAsync("", cat, CancellationToken.None);
+                    int withAuthor = hits.Count(h => !string.IsNullOrWhiteSpace(h.Author));
+                    Check("live-modrinth-search-" + cat, hits.Count > 0 && withAuthor > 0,
+                        $"results={hits.Count}, with_author={withAuthor}, first={(hits.Count > 0 ? hits[0].Title + " by " + hits[0].Author : "none")}");
+                }
+                catch (Exception ex)
+                {
+                    Check("live-modrinth-search-" + cat, false, "search failed: " + ex.Message);
+                }
+            }
+
+            // 3. Google link must reject a mismatched IGN (ProtonSir != NeutronSir) and accept an exact case-insensitive match.
+            bool rejectMismatch = !GoogleLinkService.IsIgnMatch("NeutronSir", "ProtonSir");
+            bool rejectEmpty = !GoogleLinkService.IsIgnMatch("NeutronSir", "");
+            bool acceptMatch = GoogleLinkService.IsIgnMatch("ProtonSir", "protonsir");
+            bool liveRelayOk = false;
+            string liveDetail = "";
+            try
+            {
+                using var cts = Net.WithTimeout(TimeSpan.FromSeconds(15), CancellationToken.None);
+                string liveJs = await Net.Client.GetStringAsync("https://pvp-practice.pages.dev/app.js", cts.Token);
+                liveRelayOk = liveJs.Contains("Verify Launcher Account", StringComparison.Ordinal)
+                    && liveJs.Contains("This Google account is linked to ", StringComparison.Ordinal)
+                    && liveJs.Contains("Switch Google Account", StringComparison.Ordinal)
+                    && liveJs.Contains("/api/account/me", StringComparison.Ordinal);
+                liveDetail = "live app.js has verification modal + strict IGN comparison";
+            }
+            catch (Exception ex) { liveDetail = "live check failed: " + ex.Message; }
+            Check("google-link-rejects-mismatched-ign", rejectMismatch && rejectEmpty && acceptMatch && liveRelayOk,
+                $"reject(ProtonSir!=NeutronSir)={rejectMismatch}, reject_empty_ign={rejectEmpty}, accept_case_insensitive={acceptMatch}, live_relay={liveRelayOk} ({liveDetail})");
+
+            // 4. Looks tab: real skin/cape previews, non-white lighting (1.1 / 0.65), live 3D canvas, all buttons bound.
+            JsonElement before = await SnapshotAsync(form);
+            int accounts = GetInt(before, "accounts");
+            if (accounts == 0)
+            {
+                Check("looks-tab-real-previews-and-lighting", false, "no account in this profile, so the Looks tab stays locked");
+            }
+            else
+            {
+                await form.ExecuteScriptAsync("window.__pvpTest.click('navLooks')");
+                JsonElement s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "looks" && GetInt(x, "skinCards") > 0, 8000);
+                await Task.Delay(600);
+                s = await SnapshotAsync(form);
+                int skinCards = GetInt(s, "skinCards");
+                int capeCards = GetInt(s, "capeCards");
+                int skinThumbs = GetInt(s, "skinThumbReal");
+                int capePreviews = GetInt(s, "capePreviews");
+                bool viewerLive = GetBool(s, "looksViewerLive");
+                double lightGlobal = 0, lightCamera = 0;
+                if (s.TryGetProperty("looksLighting", out JsonElement li) && li.ValueKind == JsonValueKind.Object)
+                {
+                    if (li.TryGetProperty("global", out JsonElement g) && g.TryGetDouble(out double gv)) lightGlobal = gv;
+                    if (li.TryGetProperty("camera", out JsonElement c) && c.TryGetDouble(out double cv)) lightCamera = cv;
+                }
+                string unboundRaw = DecodeJsString(await form.ExecuteScriptAsync("JSON.stringify(window.__pvpTest.auditButtons())"), "audit failed");
+                bool looksOk = GetStr(s, "activeTab") == "looks" && skinCards >= 18 && capeCards >= 12 &&
+                               skinThumbs >= 18 && capePreviews >= 11 && viewerLive &&
+                               Math.Abs(lightGlobal - 1.1) < 0.01 && Math.Abs(lightCamera - 0.65) < 0.01 && unboundRaw == "[]";
+                Check("looks-tab-real-previews-and-lighting", looksOk,
+                    $"tab={GetStr(s, "activeTab")}, skin_cards={skinCards}, real_skin_thumbs={skinThumbs}, cape_cards={capeCards}, cape_previews={capePreviews}, live_viewer={viewerLive}, globalLight={lightGlobal}, cameraLight={lightCamera}, unbound_buttons={unboundRaw}");
+            }
+        }
+        catch (Exception ex)
+        {
+            failed++;
+            checks++;
+            lines.Add("FAIL | selftest-tasks-exception | " + ex.Message);
+            Log.Error("Selftest tasks exception.", ex);
+        }
+
+        Finish(form, lines, checks, failed, resultPath);
+    }
+
     private static async Task RunPhase2Async(MainForm form, Action<string, bool, string> check)
     {
         JsonElement s = await SnapshotAsync(form);

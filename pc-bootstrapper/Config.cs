@@ -36,7 +36,7 @@ public sealed class LauncherConfig
     public string LaunchBehavior { get; set; } = "minimize";
 
     [JsonPropertyName("sim_downloads")]
-    public int SimDownloads { get; set; } = 2;
+    public int SimDownloads { get; set; } = 8;
 
     [JsonPropertyName("custom_cursor")]
     public bool CustomCursor { get; set; } = true;

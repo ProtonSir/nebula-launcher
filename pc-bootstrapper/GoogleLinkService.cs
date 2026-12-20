@@ -26,8 +26,14 @@ public sealed class GoogleLinkService : IDisposable
     public string? AuthUrl { get; private set; }
     public string AccountId => _accountId;
 
-    /// <summary>Raised after the callback: (accountId, ok, message, email, websiteToken).</summary>
-    public event Action<string, bool, string, string, string>? Completed;
+    /// <summary>STRICT IGN ownership check: the website Google account's IGN must equal the launcher IGN (case-insensitive).</summary>
+    public static bool IsIgnMatch(string? launcherIgn, string? websiteIgn) =>
+        !string.IsNullOrWhiteSpace(launcherIgn) &&
+        !string.IsNullOrWhiteSpace(websiteIgn) &&
+        string.Equals(launcherIgn.Trim(), websiteIgn.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Raised after the callback: (accountId, ok, message, email, websiteToken, websiteIgn).</summary>
+    public event Action<string, bool, string, string, string, string>? Completed;
 
     public string Begin(string accountId, string ign)
     {
@@ -114,21 +120,31 @@ public sealed class GoogleLinkService : IDisposable
                 if (!string.IsNullOrEmpty(error))
                 {
                     await WriteResponseAsync(stream, title, "Sign-in was cancelled or failed (" + WebUtility.HtmlEncode(error) + ").", ct);
-                    Complete(false, "Google sign-in failed: " + error, "", "");
+                    Complete(false, "Google sign-in failed: " + error, "", "", "");
                 }
                 else if (state != _state || string.IsNullOrWhiteSpace(token))
                 {
                     await WriteResponseAsync(stream, title, "This sign-in link is not valid. Start the link again from the launcher.", ct);
                     if (state == _state)
-                        Complete(false, "The website did not send a session. Try again.", "", "");
+                        Complete(false, "The website did not send a session. Try again.", "", "", "");
                 }
                 else
                 {
-                    await WriteResponseAsync(stream, title, "Google account linked. You can close this window and return to the launcher.", ct);
                     string cleanEmail = string.IsNullOrWhiteSpace(email) ? "" : email!.Trim();
                     string cleanIgn = string.IsNullOrWhiteSpace(ign) ? "" : ign!.Trim();
-                    Log.Info($"Google link callback OK. ign='{cleanIgn}', email='{cleanEmail}', tokenLength={token!.Length}");
-                    Complete(true, string.IsNullOrEmpty(cleanEmail) ? (string.IsNullOrEmpty(cleanIgn) ? "Google account" : cleanIgn) : cleanEmail, cleanEmail, token);
+                    if (!IsIgnMatch(_ign, cleanIgn))
+                    {
+                        string mismatch = "This Google account is linked to " + (cleanIgn.Length > 0 ? cleanIgn : "no Minecraft IGN") + ", not " + _ign + ". Please switch to " + _ign + "'s Google account.";
+                        await WriteResponseAsync(stream, title, "<span style=\"color:#ff6b7d\">" + WebUtility.HtmlEncode(mismatch) + "</span>", ct);
+                        Log.Warn($"Google link callback rejected: website IGN '{cleanIgn}' does not match launcher IGN '{_ign}'.");
+                        Complete(false, mismatch, "", "", "");
+                    }
+                    else
+                    {
+                        await WriteResponseAsync(stream, title, "Google account linked. You can close this window and return to the launcher.", ct);
+                        Log.Info($"Google link callback OK. ign='{cleanIgn}', email='{cleanEmail}', tokenLength={token!.Length}");
+                        Complete(true, string.IsNullOrEmpty(cleanEmail) ? (string.IsNullOrEmpty(cleanIgn) ? "Google account" : cleanIgn) : cleanEmail, cleanEmail, token, cleanIgn);
+                    }
                 }
             }
             catch (Exception ex)
@@ -138,11 +154,11 @@ public sealed class GoogleLinkService : IDisposable
         }
     }
 
-    private void Complete(bool ok, string message, string email, string token)
+    private void Complete(bool ok, string message, string email, string token, string websiteIgn)
     {
         string accountId = _accountId;
         Cancel();
-        Completed?.Invoke(accountId, ok, message, email, token);
+        Completed?.Invoke(accountId, ok, message, email, token, websiteIgn);
     }
 
     private static Dictionary<string, string> ParseQuery(string query)

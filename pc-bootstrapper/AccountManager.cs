@@ -40,6 +40,9 @@ public sealed class Account
     [JsonPropertyName("cape")]
     public string Cape { get; set; } = "obsidian";
 
+    [JsonPropertyName("cape_path")]
+    public string CapePath { get; set; } = "";
+
     /// <summary>Relative path under userfiles (for example "backgrounds/acc-1.png").</summary>
     [JsonPropertyName("custom_bg")]
     public string CustomBg { get; set; } = "";
@@ -91,6 +94,7 @@ public sealed class AccountManager
                         a.Skin ??= "crimson";
                         a.SkinPath ??= "";
                         a.Cape ??= "obsidian";
+                        a.CapePath ??= "";
                         a.CustomBg ??= "";
                     }
                     Data = file;
@@ -257,6 +261,31 @@ public sealed class AccountManager
         Account? account = Find(id) ?? throw new InvalidOperationException("Account not found.");
         account.Cape = capeId;
         Save();
+    }
+
+    /// <summary>Validates and stores a custom 64x32 PNG cape for one account.</summary>
+    public void SetCustomCape(string id, byte[] pngBytes)
+    {
+        Account? account = Find(id) ?? throw new InvalidOperationException("Account not found.");
+        if (pngBytes.Length < 64 || pngBytes.Length > 2 * 1024 * 1024)
+            throw new InvalidOperationException("Cape file size is not valid.");
+        if (pngBytes[0] != 0x89 || pngBytes[1] != 0x50 || pngBytes[2] != 0x4E || pngBytes[3] != 0x47)
+            throw new InvalidOperationException("Cape must be a PNG image.");
+        using var ms = new MemoryStream(pngBytes);
+        using var bmp = new System.Drawing.Bitmap(ms);
+        bool sizeOk = (bmp.Width == 64 && bmp.Height == 32) || (bmp.Width == 128 && bmp.Height == 64);
+        if (!sizeOk)
+            throw new InvalidOperationException("Cape PNG must be 64x32 pixels.");
+
+        Directory.CreateDirectory(AppPaths.CapesDir);
+        string target = Path.Combine(AppPaths.CapesDir, account.Id + ".png");
+        string temp = target + ".tmp";
+        File.WriteAllBytes(temp, pngBytes);
+        File.Move(temp, target, true);
+        account.Cape = "custom";
+        account.CapePath = "capes/" + account.Id + ".png";
+        Save();
+        Log.Info("Custom cape saved for " + account.Name);
     }
 
     /// <summary>Validates and stores a custom 64x64 (or 64x32) PNG skin for one account.</summary>

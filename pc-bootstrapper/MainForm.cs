@@ -87,7 +87,7 @@ public sealed class MainForm : Form
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
-            bool debug = _options.SelfTest || _options.SelfTestPhase2;
+            bool debug = _options.SelfTest || _options.SelfTestPhase2 || _options.SelfTestTasks;
             core.Settings.AreDevToolsEnabled = debug;
             core.Settings.AreBrowserAcceleratorKeysEnabled = debug;
 
@@ -137,7 +137,9 @@ public sealed class MainForm : Form
             Log.Info("Navigating to https://" + AppHost + "/index.html");
             core.Navigate("https://" + AppHost + "/index.html");
 
-            if (_options.SelfTest || _options.SelfTestPhase2)
+            if (_options.SelfTestTasks)
+                _ = SelfTestRunner.RunTasksAsync(this, _options);
+            else if (_options.SelfTest || _options.SelfTestPhase2)
                 _ = SelfTestRunner.RunAsync(this, _options, _options.SelfTestPhase2);
         }
         catch (Exception ex)

@@ -24,6 +24,7 @@ public static class AppPaths
     public static string WebViewDataDir => Path.Combine(Root, "webview");
     public static string UserFilesDir => Path.Combine(Root, "userfiles");
     public static string SkinsDir => Path.Combine(UserFilesDir, "skins");
+    public static string CapesDir => Path.Combine(UserFilesDir, "capes");
     public static string BackgroundsDir => Path.Combine(UserFilesDir, "backgrounds");
     public static string RepairBackupDir => Path.Combine(Root, "repair-backup");
     public static string DiagnosticsDir => Path.Combine(Root, "diagnostics");

@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
+using CmlLib.Core.FileExtractors;
 using CmlLib.Core.Installers;
 using CmlLib.Core.ModLoaders.FabricMC;
 using CmlLib.Core.ProcessBuilder;
@@ -31,11 +33,141 @@ public sealed class GameRunner
     private readonly MinecraftPath _path;
     private readonly MinecraftLauncher _launcher;
 
+    private static readonly Lazy<string?> ExternalJava = new(FindExternalJava21Core);
+
     public GameRunner()
     {
         _path = new MinecraftPath(AppPaths.GameDir);
         var parameters = MinecraftLauncherParameters.CreateDefault(_path, Net.Client);
+        // Fast first launch: reuse an installed Java 21+ runtime (read-only) instead of
+        // letting CmlLib download Mojang's ~180 MB Java runtime.
+        string? external = FindExternalJava21();
+        if (external != null && parameters.FileExtractors != null)
+        {
+            var kept = parameters.FileExtractors.Where(e => e is not JavaFileExtractor).ToList();
+            var collection = new FileExtractorCollection();
+            collection.AddRange(kept);
+            parameters.FileExtractors = collection;
+            Log.Info("Reusing installed Java 21 runtime (read-only): " + external);
+        }
         _launcher = new MinecraftLauncher(parameters);
+    }
+
+    /// <summary>Returns an installed Java 21+ javaw.exe on this PC (read-only), or null when none is found.</summary>
+    public static string? FindExternalJava21() => ExternalJava.Value;
+
+    private static string? FindExternalJava21Core()
+    {
+        var candidates = new List<string>();
+        void AddDir(string? dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            try
+            {
+                if (!Directory.Exists(dir)) return;
+                if (File.Exists(Path.Combine(dir, "bin", "javaw.exe")))
+                    candidates.Add(Path.Combine(dir, "bin", "javaw.exe"));
+                foreach (string sub in Directory.EnumerateDirectories(dir))
+                {
+                    string exe = Path.Combine(sub, "bin", "javaw.exe");
+                    if (File.Exists(exe)) candidates.Add(exe);
+                }
+            }
+            catch { }
+        }
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        // 1. JAVA_HOME (explicit user choice).
+        AddDir(Environment.GetEnvironmentVariable("JAVA_HOME"));
+        // 2. Official Minecraft Launcher bundled runtimes (newest profile first).
+        AddRuntimeRoot(Path.Combine(appData, ".minecraft", "runtime"), candidates);
+        AddRuntimeRoot(Path.Combine(local, "Packages", "Microsoft.4297127D64EC6_8wekyb3d8bbwe", "LocalCache", "Local", "runtime"), candidates);
+        // 3. Prism Launcher / Modrinth App / MultiMC Java folders.
+        AddDir(Path.Combine(appData, "PrismLauncher", "java"));
+        AddDir(Path.Combine(local, "Programs", "PrismLauncher", "java"));
+        AddDir(Path.Combine(appData, "MultiMC", "java"));
+        AddDir(Path.Combine(local, "ModrinthApp", "java"));
+        AddDir(Path.Combine(appData, "com.modrinth.theseus", "java"));
+        // 4. System JDKs.
+        AddDir(Path.Combine(pf, "Java"));
+        AddDir(Path.Combine(pf, "Eclipse Adoptium"));
+        AddDir(Path.Combine(pf, "Microsoft"));
+        AddDir(Path.Combine(pf, "Zulu"));
+        AddDir(Path.Combine(pf, "BellSoft"));
+        AddDir(Path.Combine(pf, "Amazon Corretto"));
+        AddDir(Path.Combine(pf86, "Java"));
+        AddDir(Path.Combine(pf86, "Eclipse Adoptium"));
+        AddDir(Path.Combine(local, "Programs", "Eclipse Adoptium"));
+
+        int tested = 0;
+        foreach (string exe in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (tested++ >= 24) break;
+            if (IsJava21OrNewer(exe))
+            {
+                Log.Info("Found external Java 21+ runtime: " + exe);
+                return exe;
+            }
+        }
+        return null;
+    }
+
+    private static void AddRuntimeRoot(string runtimeRoot, List<string> candidates)
+    {
+        try
+        {
+            if (!Directory.Exists(runtimeRoot)) return;
+            foreach (string versionDir in Directory.EnumerateDirectories(runtimeRoot))
+            {
+                foreach (string osDir in Directory.EnumerateDirectories(versionDir))
+                {
+                    foreach (string archDir in Directory.EnumerateDirectories(osDir))
+                    {
+                        string exe = Path.Combine(archDir, "bin", "javaw.exe");
+                        if (File.Exists(exe)) candidates.Add(exe);
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
+    private static readonly Regex JavaVersionPattern = new(@"(?:version|Runtime\.Environment)\s+""?([0-9]+)(?:\.([0-9]+))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Runs the sibling java.exe -version and checks that the major version is 21 or newer.</summary>
+    private static bool IsJava21OrNewer(string javawPath)
+    {
+        try
+        {
+            string javaExe = Path.Combine(Path.GetDirectoryName(javawPath) ?? "", "java.exe");
+            if (!File.Exists(javaExe)) return false;
+            var psi = new ProcessStartInfo(javaExe, "-version")
+            {
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start java.exe.");
+            string output = process.StandardError.ReadToEnd() + "\n" + process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(5000))
+            {
+                try { process.Kill(true); } catch { }
+                return false;
+            }
+            Match m = JavaVersionPattern.Match(output);
+            if (!m.Success) return false;
+            int major = int.Parse(m.Groups[1].Value);
+            if (major == 1 && m.Groups[2].Success) major = int.Parse(m.Groups[2].Value);
+            return major >= 21;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static string ExpectedVersionName(SyncResult pack) =>
@@ -47,7 +179,7 @@ public sealed class GameRunner
         string versionJson = Path.Combine(AppPaths.GameDir, "versions", versionName, versionName + ".json");
         if (!File.Exists(versionJson))
             return false;
-        return FindJavaExecutable(false) != null;
+        return FindJavaExecutable(false) != null || FindExternalJava21() != null;
     }
 
     /// <summary>Finds java.exe / javaw.exe under the game runtime folder.</summary>
@@ -153,6 +285,8 @@ public sealed class GameRunner
         if (string.IsNullOrEmpty(javaPath) || !File.Exists(javaPath))
             javaPath = FindJavaExecutable(true) ?? FindJavaExecutable(false);
         if (string.IsNullOrEmpty(javaPath) || !File.Exists(javaPath))
+            javaPath = FindExternalJava21();
+        if (string.IsNullOrEmpty(javaPath) || !File.Exists(javaPath))
             throw new InvalidOperationException("The Java 21 runtime was not found. Run Mod Health: Check And Repair, then try again.");
 
         Log.Info("Java path: " + javaPath);
@@ -180,7 +314,7 @@ public sealed class GameRunner
     /// <summary>Runs "java.exe -version" and returns the exit code and the version text.</summary>
     public static (int ExitCode, string Output) TestJava()
     {
-        string? java = FindJavaExecutable(false) ?? FindJavaExecutable(true);
+        string? java = FindJavaExecutable(false) ?? FindJavaExecutable(true) ?? FindExternalJava21();
         if (java == null)
             return (-1, "Java runtime not found under " + Path.Combine(AppPaths.GameDir, "runtime"));
         var psi = new ProcessStartInfo(java, "-version")

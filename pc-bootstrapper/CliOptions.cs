@@ -22,6 +22,9 @@ public sealed class CliOptions
     /// <summary>Second launch: checks that the installed pack version skips downloads.</summary>
     public bool SelfTestPhase2 { get; private set; }
 
+    /// <summary>Safe, non-destructive checks: backup, live Modrinth (3 categories), IGN match rejection, Looks tab.</summary>
+    public bool SelfTestTasks { get; private set; }
+
     public string[] RawArgs { get; private set; } = Array.Empty<string>();
 
     public static CliOptions Parse(string[] args)
@@ -45,6 +48,10 @@ public sealed class CliOptions
             else if (a.Equals("--self-test-phase2", StringComparison.OrdinalIgnoreCase))
             {
                 o.SelfTestPhase2 = true;
+            }
+            else if (a.Equals("--self-test-tasks", StringComparison.OrdinalIgnoreCase))
+            {
+                o.SelfTestTasks = true;
             }
             else if (a.Equals("--test-mrpack", StringComparison.OrdinalIgnoreCase))
             {
