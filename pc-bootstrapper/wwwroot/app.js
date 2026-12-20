@@ -3313,13 +3313,6 @@
     if (t) t.textContent = formatTimer(state.launchSeconds);
     var l = $('runningPhaseLabel');
     if (l) l.textContent = state.runningPhaseLabel;
-    var row = $('runningTimerRow');
-    if (row) {
-      var canStop = state.running && state.launchSeconds >= 5;
-      row.style.cursor = canStop ? 'pointer' : 'default';
-      row.title = canStop ? 'Click to stop Minecraft process' : 'Click available after 5s to stop game';
-      row.classList.toggle('hover:bg-[#e5394f]/15', canStop);
-    }
   }
 
   function startLocalRun() {
@@ -3738,11 +3731,6 @@
       }).catch(function (err) { showToast(err.message, true); });
     }
     bind('stopGameBtn', 'click', triggerStopGame);
-    bind('runningTimerRow', 'click', function () {
-      if (!state.running) return;
-      if (state.launchSeconds < 5) { showToast('Game starting — click timer after 5s (or use Stop) to end process.'); return; }
-      triggerStopGame();
-    });
 
     // Right panel tabs + toggles
     bind('rightTabBoard', 'click', function () { if (state.rightTab === 'primary') return; state.rightTab = 'primary'; renderRightPanel(); });

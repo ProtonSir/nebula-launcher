@@ -1300,7 +1300,7 @@ public sealed class LauncherBridge : IDisposable
         return report;
     }
 
-    private object ClearData(JsonElement? args)
+    private object ClearData(JsonElement args)
     {
         string mode = GetString(args, "mode");
         if (string.IsNullOrWhiteSpace(mode)) mode = "cache";
