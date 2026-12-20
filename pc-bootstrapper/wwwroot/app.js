@@ -3278,6 +3278,8 @@
       el.classList.add('tab-blur-in');
     }
     document.querySelectorAll('.top-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tabName); });
+    var modDock = $('modCategoryDock');
+    if (modDock) modDock.classList.toggle('hidden', tabName !== 'explore');
     syncViewerRenderPause();
     if (tabName === 'explore') { renderModrinth(); loadMods(); }
     if (tabName === 'looks') renderLooks();

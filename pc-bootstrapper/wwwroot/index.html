@@ -872,22 +872,7 @@
         </div>
 
         <div id="modrinthGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5"></div>
-        <div id="modrinthScrollFooter" class="py-5 pb-16 text-center text-xs text-[#8f9bb3] hidden"></div>
-
-        <!-- FastClient-style floating bottom category dock (Modrinth verified categories only) -->
-        <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
-          <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-2xl glass-dropdown">
-            <button data-cat="mods" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-white/12 text-white border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] cursor-pointer transition flex items-center gap-1.5">
-              <i data-lucide="box" class="w-3.5 h-3.5 text-[#58a6ff]"></i> Mods
-            </button>
-            <button data-cat="resourcepacks" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
-              <i data-lucide="image" class="w-3.5 h-3.5 text-[#f472b6]"></i> Resource Packs
-            </button>
-            <button data-cat="shaders" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#f5b942]"></i> Shaders
-            </button>
-          </div>
-        </div>
+        <div id="modrinthScrollFooter" class="py-5 pb-20 text-center text-xs text-[#8f9bb3] hidden"></div>
       </section>
 
       <!-- ==================== VIEW 3: LOOKS (SKINS & CAPES - SINGLE VIEWPORT) ==================== -->
@@ -1262,6 +1247,21 @@
         <div id="accountsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4"></div>
       </section>
     </main>
+
+    <!-- FastClient-style floating bottom category dock (outside tab-explore so tab-blur-in transform doesn't trap position:fixed) -->
+    <div id="modCategoryDock" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+      <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-2xl glass-dropdown shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
+        <button data-cat="mods" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-white/12 text-white border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] cursor-pointer transition flex items-center gap-1.5">
+          <i data-lucide="box" class="w-3.5 h-3.5 text-[#58a6ff]"></i> Mods
+        </button>
+        <button data-cat="resourcepacks" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
+          <i data-lucide="image" class="w-3.5 h-3.5 text-[#f472b6]"></i> Resource Packs
+        </button>
+        <button data-cat="shaders" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#f5b942]"></i> Shaders
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== TRUE INTERACTIVE SPOTLIGHT OVERLAY ==================== -->
