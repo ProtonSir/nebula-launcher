@@ -2486,7 +2486,12 @@
         if (state.modsLoadingMore) {
           mFooter.innerHTML = '<span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin inline-block"></span>Loading more ' + catTag + ' ' + catLabel + '...</span>';
         } else if (state.modsHasMore) {
-          mFooter.textContent = 'Showing ' + items.length + (state.modsTotalHits ? (' of ' + fmtNum(state.modsTotalHits)) : '') + ' compatible ' + catTag + ' ' + catLabel + ' • Scroll down to load more…';
+          mFooter.innerHTML = '<div class="inline-flex flex-col items-center gap-2.5"><span>Showing ' + items.length + (state.modsTotalHits ? (' of ' + fmtNum(state.modsTotalHits)) : '') + ' compatible ' + catTag + ' ' + catLabel + ' &bull; Scroll down to load more&hellip;</span><button type="button" id="loadMoreModsBtn" class="px-4 py-1.5 rounded-xl btn-ghost-pvp text-xs font-semibold hover:text-white cursor-pointer">Load More</button></div>';
+          var lmb = $('loadMoreModsBtn');
+          if (lmb) {
+            markBound(lmb, 'click');
+            lmb.addEventListener('click', loadMoreMods);
+          }
         } else {
           mFooter.textContent = 'Showing all ' + items.length + ' compatible ' + catTag + ' ' + catLabel + '.';
         }
@@ -4285,7 +4290,7 @@
     var appMainEl = $('appMain');
     if (appMainEl) {
       appMainEl.addEventListener('scroll', function () {
-        if (state.activeTab !== 'mods' || state.onlyInstalledMods) return;
+        if (state.activeTab !== 'explore' || state.onlyInstalledMods) return;
         if (!state.modsHasMore || state.modsLoading || state.modsLoadingMore) return;
         var nearBottom = appMainEl.scrollTop + appMainEl.clientHeight >= appMainEl.scrollHeight - 260;
         if (nearBottom) loadMoreMods();
