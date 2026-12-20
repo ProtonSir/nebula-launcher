@@ -23,10 +23,11 @@ public sealed class MainForm : Form
         Text = "PvP Practice";
         BackColor = Color.FromArgb(7, 10, 18);
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1280, 760);
-        MinimumSize = new Size(1120, 680);
-        WindowState = FormWindowState.Maximized;
         AutoScaleMode = AutoScaleMode.Dpi;
+        Size = new Size(1320, 800);
+        MinimumSize = new Size(1080, 690);
+        WindowState = FormWindowState.Maximized;
+        DpiChanged += (_, _) => ApplyDpiBounds();
         try
         {
             string? exe = Environment.ProcessPath;
@@ -52,7 +53,31 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        ApplyDpiBounds();
         ApplyDarkTitlebar();
+    }
+
+    private void ApplyDpiBounds()
+    {
+        try
+        {
+            double scale = Math.Max(1.0, DeviceDpi / 96.0);
+            Rectangle area = Screen.FromHandle(Handle).WorkingArea;
+            // Guarantee at least ~1060x660 CSS pixels so Play, Hero, and Leaderboard never clip at any Windows GUI scale.
+            int minW = Math.Min((int)Math.Round(1080 * scale), Math.Max(900, area.Width - 24));
+            int minH = Math.Min((int)Math.Round(690 * scale), Math.Max(600, area.Height - 24));
+            MinimumSize = new Size(minW, minH);
+            if (WindowState == FormWindowState.Normal)
+            {
+                int w = Math.Max(minW, Math.Min((int)Math.Round(1240 * scale), area.Width - 40));
+                int h = Math.Max(minH, Math.Min((int)Math.Round(760 * scale), area.Height - 40));
+                Size = new Size(w, h);
+            }
+        }
+        catch
+        {
+            // Fall back to constructor MinimumSize.
+        }
     }
 
     private void ApplyDarkTitlebar()
@@ -63,7 +88,14 @@ public sealed class MainForm : Form
             // DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Windows 10 2004+ / Windows 11, 19 on older builds)
             if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
                 DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
-            int captionColor = 0x00120A07; // 0x00BBGGRR -> #070a12
+            // DWMWA_WINDOW_CORNER_PREFERENCE (33): 2 = DWMWCP_ROUND (crisp rounded corners on Windows 11)
+            int cornerPref = 2;
+            DwmSetWindowAttribute(Handle, 33, ref cornerPref, sizeof(int));
+            // DWMWA_BORDER_COLOR (34): subtle luminous steel rim (#2b3b52 -> 0x00523B2B) for depth even with OS shadows OFF
+            int borderColor = 0x00523B2B;
+            DwmSetWindowAttribute(Handle, 34, ref borderColor, sizeof(int));
+            // DWMWA_CAPTION_COLOR (35): matches #090c15 launcher header seamlessly
+            int captionColor = 0x00150C09; // 0x00BBGGRR -> #090c15
             int textColor = 0x00F8F2EE;    // #eef2f8
             DwmSetWindowAttribute(Handle, 35, ref captionColor, sizeof(int));
             DwmSetWindowAttribute(Handle, 36, ref textColor, sizeof(int));
