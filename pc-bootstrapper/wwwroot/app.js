@@ -212,21 +212,23 @@
     { id: 'ssundee', name: 'SSundee', tag: 'Classic', ign: 'SSundee' },
     { id: 'jeromeasf', name: 'JeromeASF', tag: 'Classic', ign: 'JeromeASF' },
     { id: 'skythekid', name: 'SkyDoesMC', tag: 'Classic', ign: 'SkythekidRS' },
-    // Tier 3: Popular Indian Minecraft YouTubers & PvP Creators (Java IGNs)
+    // Tier 3: Popular Indian Minecraft YouTubers & PvP Creators (Verified Java IGNs)
     { id: 'yessmartypie', name: 'YesSmartyPie', tag: 'Indian', ign: 'YesSmartyPie', kw: 'smarty pie himlands india' },
     { id: 'gamerfleet', name: 'GamerFleet', tag: 'Indian', ign: 'GamerFleet', kw: 'anshu bisht herobrine smp india' },
     { id: 'senpaispider', name: 'SenpaiSpider', tag: 'Indian', ign: 'SenpaiSpider', kw: 'senpai spider pvp india' },
-    { id: 'nizgamer', name: 'NizGamer', tag: 'Indian', ign: 'NizGamer', kw: 'niz gamer pvp india' },
-    { id: 'ezio18rip', name: 'Ezio18rip', tag: 'Indian', ign: 'Ezio18rip', kw: 'ezio himlands india' },
+    { id: 'nizgamer25', name: 'NizGamer', tag: 'Indian', ign: 'Nizgamer25', kw: 'niz gamer nizgamer25 pvp india' },
+    { id: '1psd1', name: 'PSD1', tag: 'Indian', ign: '1PSD1', kw: '1psd1 psd1 lifesteal pvp india' },
+    { id: 'ezio18rip', name: 'Ezio18rip', tag: 'Indian', ign: 'ezio18rip', kw: 'ezio himlands india' },
     { id: 'proboiz95', name: 'ProBoiz 95', tag: 'Indian', ign: 'ProBoiz95', kw: 'proboiz india' },
     { id: 'livinglegend', name: 'Living Legend', tag: 'Indian', ign: 'LivingLegend', kw: 'living legend pvp india' },
-    { id: 'psd1', name: 'PSD1', tag: 'Indian', ign: 'PSD1', kw: 'psd1 lifesteal pvp india' },
-    { id: 'mythpat', name: 'Mythpat', tag: 'Indian', ign: 'Mythpat', kw: 'mithilesh india youtuber' },
-    { id: 'beastboyshub', name: 'BeastBoyShub', tag: 'Indian', ign: 'BeastBoyShub', kw: 'bbs shubham india' },
-    { id: 'andreobee', name: 'Andreobee', tag: 'Indian', ign: 'Andreobee', kw: 'andreo bee smp india' },
+    { id: 'notstevee', name: 'NotStevee', tag: 'Indian', ign: 'NotStevee', kw: 'not stevee pvp india' },
+    { id: 'notrexy', name: 'NotRexy', tag: 'Indian', ign: 'notrexy', kw: 'not rexy pvp india' },
+    { id: 'andreobee', name: 'AndreoBee', tag: 'Indian', ign: 'AndreoBee', kw: 'andreo bee smp india' },
     { id: 'rawknee', name: 'RawKnee', tag: 'Indian', ign: 'rawknee', kw: 'rawknee games india' },
     { id: 'technogamerz', name: 'Techno Gamerz', tag: 'Indian', ign: 'TechnoGamerz', kw: 'ujjwal india youtuber' },
-    { id: 'liveinsaan', name: 'Live Insaan', tag: 'Indian', ign: 'LiveInsaan', kw: 'triggered insaan nischay india' }
+    { id: 'mythpat', name: 'Mythpat', tag: 'Indian', ign: 'Mythpat', kw: 'mithilesh india youtuber' },
+    { id: 'liveinsaan', name: 'Live Insaan', tag: 'Indian', ign: 'LiveInsaan', kw: 'triggered insaan nischay india' },
+    { id: 'loggy', name: 'Loggy', tag: 'Indian', ign: 'Loggy', kw: 'hindustan gamer loggy india' }
   ];
 
   // Real cape library: every cape is drawn as pixel art (64x32 texture + 10x16 preview).
