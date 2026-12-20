@@ -226,14 +226,24 @@ public sealed class GameRunner
             return new InstallOutcome(existingName, false);
         }
 
-        var fileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
+        long lastFileTick = 0;
+        IProgress<InstallerProgressChangedEventArgs> fileProgress = new DirectProgress<InstallerProgressChangedEventArgs>(e =>
         {
+            long now = Environment.TickCount64;
+            bool isEdge = e.ProgressedTasks <= 1 || (e.TotalTasks > 0 && e.ProgressedTasks >= e.TotalTasks);
+            if (!isEdge && now - Interlocked.Read(ref lastFileTick) < 100) return;
+            Interlocked.Exchange(ref lastFileTick, now);
             double? fraction = e.TotalTasks > 0 ? (double)e.ProgressedTasks / e.TotalTasks : null;
             progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files and Java 21 ({e.ProgressedTasks}/{e.TotalTasks})...", fraction));
         });
 
-        var byteProgress = new Progress<ByteProgress>(e =>
+        long lastByteTick = 0;
+        IProgress<ByteProgress> byteProgress = new DirectProgress<ByteProgress>(e =>
         {
+            long now = Environment.TickCount64;
+            bool isEdge = e.TotalBytes > 0 && e.ProgressedBytes >= e.TotalBytes;
+            if (!isEdge && now - Interlocked.Read(ref lastByteTick) < 100) return;
+            Interlocked.Exchange(ref lastByteTick, now);
             string done = FormatMb(e.ProgressedBytes);
             string total = FormatMb(e.TotalBytes);
             double? fraction = e.TotalBytes > 0 ? (double)e.ProgressedBytes / e.TotalBytes : null;
@@ -338,4 +348,13 @@ public sealed class GameRunner
     }
 
     private static string FormatMb(long bytes) => (bytes / (1024.0 * 1024.0)).ToString("0.0");
+
+    /// <summary>
+    /// Lightweight IProgress that invokes on the caller thread without capturing
+    /// the WinForms UI SynchronizationContext (prevents message-pump flooding).
+    /// </summary>
+    internal sealed class DirectProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
 }

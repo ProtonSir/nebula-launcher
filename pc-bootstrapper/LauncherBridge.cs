@@ -479,23 +479,42 @@ public sealed class LauncherBridge : IDisposable
         try
         {
             SendEvent("packProgress", new { stepLabel = "Fetching pc-manifest.json...", pct = 0, fileCount = 0, total = 0 });
-            var progress = new Progress<PackProgress>(p =>
-                SendEvent("packProgress", new { stepLabel = p.StepLabel, pct = p.Pct, fileCount = p.FileCount, total = p.TotalFiles }));
+            long lastPackTick = 0;
+            IProgress<PackProgress> progress = new GameRunner.DirectProgress<PackProgress>(p =>
+            {
+                long now = Environment.TickCount64;
+                bool isEdge = p.Pct <= 0 || p.Pct >= 100 || (p.TotalFiles > 0 && p.FileCount >= p.TotalFiles);
+                if (!isEdge && now - Interlocked.Read(ref lastPackTick) < 100) return;
+                Interlocked.Exchange(ref lastPackTick, now);
+                SendEvent("packProgress", new { stepLabel = p.StepLabel, pct = p.Pct, fileCount = p.FileCount, total = p.TotalFiles });
+            });
 
             ManagedState previous = ManagedFilesStore.Load();
             var syncer = new PackSyncer(Net.Client, _config.SimDownloads);
-            SyncResult sync = await syncer.SyncAsync(_options.TestMrpack, null, _config, previous, _options.ForceSync, progress, ct);
+            // Run heavy network + disk hashing off the WinForms UI thread so the window and cursor stay 100% smooth.
+            SyncResult sync = await Task.Run(
+                () => syncer.SyncAsync(_options.TestMrpack, null, _config, previous, _options.ForceSync, progress, ct),
+                ct);
 
             _config.InstalledPackVersion = sync.PackVersion;
             ConfigStore.Save(_config);
 
             if (_options.TestGame == null)
             {
-                var gameProgress = new Progress<ProgressUpdate>(u =>
-                    SendEvent("packProgress", new { stepLabel = u.Status, pct = 95 + (u.Fraction ?? 0) * 5, fileCount = sync.CoreFileCount, total = Math.Max(sync.CoreFileCount, 1) }));
+                long lastGameTick = 0;
+                IProgress<ProgressUpdate> gameProgress = new GameRunner.DirectProgress<ProgressUpdate>(u =>
+                {
+                    long now = Environment.TickCount64;
+                    bool isEdge = (u.Fraction ?? 0) >= 0.999;
+                    if (!isEdge && now - Interlocked.Read(ref lastGameTick) < 100) return;
+                    Interlocked.Exchange(ref lastGameTick, now);
+                    SendEvent("packProgress", new { stepLabel = u.Status, pct = 95 + (u.Fraction ?? 0) * 5, fileCount = sync.CoreFileCount, total = Math.Max(sync.CoreFileCount, 1) });
+                });
                 var game = new GameRunner();
                 SendEvent("packProgress", new { stepLabel = "Checking Minecraft, Fabric and Java 21...", pct = 95, fileCount = sync.CoreFileCount, total = sync.CoreFileCount });
-                InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, gameProgress, ct);
+                InstallOutcome outcome = await Task.Run(
+                    () => game.InstallAsync(sync, _config, _options.Repair, gameProgress, ct),
+                    ct);
                 Log.Info("Game install result: " + outcome.VersionName + ", installedNow=" + outcome.InstalledNow);
             }
             else
@@ -592,12 +611,21 @@ public sealed class LauncherBridge : IDisposable
             var game = new GameRunner();
             // Launch progress (Minecraft 1.21.11 / Fabric / Java 21) uses its own event so the UI
             // shows the launch progress modal with a Cancel button until the game process spawns.
-            var installProgress = new Progress<ProgressUpdate>(u =>
-                SendEvent("launchProgress", new { stepLabel = u.Status, pct = (u.Fraction ?? 0) * 100 }));
+            long lastLaunchTick = 0;
+            IProgress<ProgressUpdate> installProgress = new GameRunner.DirectProgress<ProgressUpdate>(u =>
+            {
+                long now = Environment.TickCount64;
+                bool isEdge = (u.Fraction ?? 0) >= 0.999;
+                if (!isEdge && now - Interlocked.Read(ref lastLaunchTick) < 100) return;
+                Interlocked.Exchange(ref lastLaunchTick, now);
+                SendEvent("launchProgress", new { stepLabel = u.Status, pct = (u.Fraction ?? 0) * 100 });
+            });
             SendEvent("gamePhase", new { phase = "launching", pid = 0 });
             SendEvent("launchProgress", new { stepLabel = $"Installing Fabric {sync.FabricLoaderVersion} and checking Minecraft {sync.MinecraftVersion} + Java 21...", pct = 0 });
             _phase = "launching";
-            InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, installProgress, launchToken);
+            InstallOutcome outcome = await Task.Run(
+                () => game.InstallAsync(sync, _config, _options.Repair, installProgress, launchToken),
+                launchToken);
             _config.InstalledMcVersion = sync.MinecraftVersion;
             _config.InstalledFabricVersion = sync.FabricLoaderVersion;
             ConfigStore.Save(_config);
