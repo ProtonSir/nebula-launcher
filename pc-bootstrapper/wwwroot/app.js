@@ -4355,7 +4355,7 @@
         friendsMessage: state.friendsMessage || '',
         skinCards: document.querySelectorAll('#skinPresetGrid .skin-pick-btn').length,
         capeCards: document.querySelectorAll('#capePresetGrid .cape-pick-btn').length,
-        skinThumbReal: document.querySelectorAll('#skinPresetGrid .skin-pick-btn img[src^="https://mc-heads.net/body/"]').length,
+        skinThumbReal: document.querySelectorAll('#skinPresetGrid .skin-pick-btn img[src^="https://mc-heads.net/body/"], #skinPresetGrid .skin-pick-btn img[data-local-skin]').length,
         capePreviews: document.querySelectorAll('#capePresetGrid .cape-pick-btn img[src^="data:image/png"]').length,
         looksViewerLive: !!looksViewer,
         looksLighting: (function () {
