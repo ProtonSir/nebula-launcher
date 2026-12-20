@@ -1814,13 +1814,13 @@
       container.innerHTML = entries.map(function (p) {
         var isMe = !!(acc && p.name && p.name.toLowerCase() === acc.name.toLowerCase());
         var color = p.rank === 1 ? '#f5b942' : p.rank === 2 ? '#e2e8f0' : p.rank === 3 ? '#f97316' : '#8f9bb3';
-        return '<div class="px-3 py-2 rounded-xl border ' + (isMe ? 'bg-white/[0.08] border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : 'bg-[#101624]/85 border-white/[0.07]') + ' flex items-center justify-between gap-2">' +
-          '<div class="flex items-center gap-2.5 min-w-0"><span class="font-display text-sm font-bold w-7 text-center shrink-0" style="color:' + (isMe ? '#ffffff' : color) + '">#' + p.rank + '</span>' +
-          '<div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(p.name, p.uuid, p.skin, 64) + '</div>' +
-          '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(p.name) + ' ' + (isMe ? '<span class="text-[10px] text-[#2fc96b]">(You)</span>' : '') + '</div>' +
-          '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (p.streak || 0) + 'd streak</div></div></div>' +
-          '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(p.points) + '</span>' +
-          '<span class="px-1.5 py-0.5 rounded bg-[#f5b942]/15 text-[#f5b942] border border-[#f5b942]/30 text-[10px] font-bold">' + esc(p.tier || '-') + '</span></div></div>';
+        return '<div class="px-3.5 py-2.5 rounded-xl border transition ' + (isMe ? 'bg-white/[0.09] border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]' : 'bg-[#101624]/88 border-white/[0.08] hover:bg-white/[0.05] hover:border-white/15') + ' flex items-center justify-between gap-2.5">' +
+          '<div class="flex items-center gap-3 min-w-0"><span class="font-display text-base font-bold w-8 text-center shrink-0" style="color:' + (isMe ? '#ffffff' : color) + '">#' + p.rank + '</span>' +
+          '<div class="w-8 h-8 rounded-lg bg-[#141b2c] border border-white/12 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(p.name, p.uuid, p.skin, 64) + '</div>' +
+          '<div class="min-w-0"><div class="text-[13px] font-bold text-white truncate leading-snug">' + esc(p.name) + ' ' + (isMe ? '<span class="text-[11px] font-semibold text-[#2fc96b]">(You)</span>' : '') + '</div>' +
+          '<div class="text-[11px] text-[#8f9bb3] mt-0.5">&#128293; ' + (p.streak || 0) + 'd streak</div></div></div>' +
+          '<div class="flex items-center gap-2.5 shrink-0"><span class="font-mono text-[13px] font-bold text-white">' + fmtNum(p.points) + '</span>' +
+          '<span class="px-2 py-0.5 rounded-md bg-[#f5b942]/15 text-[#f5b942] border border-[#f5b942]/30 text-[11px] font-bold">' + esc(p.tier || '-') + '</span></div></div>';
       }).join('');
     }
 
@@ -1829,13 +1829,13 @@
     if (my && my.rank > 10 && acc) {
       pinnedWrap.classList.remove('hidden');
       pinnedDelta.textContent = my.pointsToNext > 0 ? '+' + fmtNum(my.pointsToNext) + ' pts to #' + fmtNum(Math.max(1, my.rank - 1)) : 'Top 10 is within reach';
-      pinnedRow.innerHTML = '<div class="flex items-center gap-2.5 min-w-0">' +
-        '<span class="font-display text-sm font-bold text-[#e5394f] shrink-0">#' + fmtNum(my.rank) + '</span>' +
-        '<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/60 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(acc.name, my.uuid, my.skin, 64) + '</div>' +
-        '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(acc.name) + ' <span class="text-[10px] text-[#2fc96b]">(You)</span></div>' +
-        '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (my.streak || 0) + 'd streak &bull; ' + (acc.googleLinked ? 'Ranked' : 'Link Google to save') + '</div></div></div>' +
-        '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(my.points) + '</span>' +
-        '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/20 text-[#ff6b7d] border border-[#e5394f]/40 text-[10px] font-bold">' + esc(my.tier || '-') + '</span></div>';
+      pinnedRow.innerHTML = '<div class="flex items-center gap-3 min-w-0">' +
+        '<span class="font-display text-base font-bold text-[#e5394f] shrink-0">#' + fmtNum(my.rank) + '</span>' +
+        '<div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/60 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(acc.name, my.uuid, my.skin, 64) + '</div>' +
+        '<div class="min-w-0"><div class="text-[13px] font-bold text-white truncate leading-snug">' + esc(acc.name) + ' <span class="text-[11px] font-semibold text-[#2fc96b]">(You)</span></div>' +
+        '<div class="text-[11px] text-[#8f9bb3] mt-0.5">&#128293; ' + (my.streak || 0) + 'd streak &bull; ' + (acc.googleLinked ? 'Ranked' : 'Link Google to save') + '</div></div></div>' +
+        '<div class="flex items-center gap-2.5 shrink-0"><span class="font-mono text-[13px] font-bold text-white">' + fmtNum(my.points) + '</span>' +
+        '<span class="px-2 py-0.5 rounded-md bg-[#e5394f]/20 text-[#ff6b7d] border border-[#e5394f]/40 text-[11px] font-bold">' + esc(my.tier || '-') + '</span></div>';
     } else {
       pinnedWrap.classList.add('hidden');
     }
@@ -1876,17 +1876,18 @@
     }
     var byMode = {};
     (Array.isArray(my.modes) ? my.modes : []).forEach(function (m) { if (m && m.mode) byMode[m.mode] = m; });
-    var anyPlayed = false;
+    var playedCount = 0;
     var cards = MCTIER_MODES.map(function (pair) {
       var m = byMode[pair[0]];
       var played = !!(m && (m.played || m.points > 0 || (m.wins || 0) + (m.losses || 0) > 0));
-      if (played) anyPlayed = true;
+      if (played) playedCount++;
       var badge = played
-        ? '<span class="px-1.5 py-0.5 rounded ' + mctierBadgeClass(m.tierName != null ? m.tierName : m.tier) + ' text-[11px] font-bold">' + esc(m.tierName || 'LT5') + '</span>'
-        : '<span class="px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[#8f9bb3] text-[11px] font-bold" title="Not played yet">&mdash;</span>';
-      return '<div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">' + esc(pair[1]) + '</span>' + badge + '</div>';
+        ? '<span class="px-2 py-0.5 rounded-md ' + mctierBadgeClass(m.tierName != null ? m.tierName : m.tier) + ' text-[11px] font-bold">' + esc(m.tierName || 'LT5') + '</span>'
+        : '<span class="px-2 py-0.5 rounded-md bg-[#141b2c] border border-[#222c41] text-[#8f9bb3] text-[11px] font-bold" title="Not played yet">&mdash;</span>';
+      return '<div class="px-3 py-2.5 rounded-xl bg-[#101624] border border-white/[0.08] flex items-center justify-between gap-2"><span class="text-[13px] font-medium text-gray-200 truncate">' + esc(pair[1]) + '</span>' + badge + '</div>';
     }).join('');
-    box.innerHTML = (anyPlayed ? '' : '<div class="col-span-full p-3 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-[#8f9bb3]">No MCTiers mode ranks cached for ' + esc(my.name || 'this player') + ' yet. Play a ranked match to get a tier.</div>') + cards;
+    var summaryTile = '<div class="px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#e5394f]/12 to-[#101624] border border-[#e5394f]/30 flex items-center justify-between gap-2"><span class="text-[13px] font-semibold text-white truncate">Tiered</span><span class="px-2 py-0.5 rounded-md bg-[#e5394f]/20 text-[#ff6b7d] text-[11px] font-bold">' + playedCount + '/' + MCTIER_MODES.length + '</span></div>';
+    box.innerHTML = (playedCount > 0 ? '' : '<div class="col-span-full p-3 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-[#8f9bb3]">No MCTiers mode ranks cached for ' + esc(my.name || 'this player') + ' yet. Play a ranked match to get a tier.</div>') + cards + summaryTile;
   }
 
   function renderProfile(acc) {
@@ -2438,20 +2439,20 @@
           '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#e5394f]/15 hover:bg-[#e5394f] text-[#ff6b7d] hover:text-white border border-[#e5394f]/40 cursor-pointer transition">Remove</button>' +
           '</div>';
       } else {
-        actionHtml = '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition btn-crimson">Install</button>';
+        actionHtml = '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition btn-crimson">Install</button>';
       }
-      return '<div data-card-mod-id="' + esc(m.id) + '" class="mod-card pvp-card p-3.5 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200 cursor-pointer">' +
-        '<div class="flex items-start gap-3">' +
-        '<img src="' + iconSrc + '" data-fallback="' + fallbackIcon + '" alt="" class="w-11 h-11 rounded-xl object-cover bg-[#101624] border border-[#222c41] shrink-0" />' +
+      return '<div data-card-mod-id="' + esc(m.id) + '" class="mod-card pvp-card p-4 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200 cursor-pointer">' +
+        '<div class="flex items-start gap-3.5">' +
+        '<img src="' + iconSrc + '" data-fallback="' + fallbackIcon + '" alt="" class="w-12 h-12 rounded-xl object-cover bg-[#101624] border border-white/10 shrink-0" />' +
         '<div class="min-w-0 flex-1">' +
         '<div class="flex items-center justify-between gap-1.5">' +
-        '<div class="text-sm font-bold text-white truncate" title="' + esc(m.name) + '">' + esc(m.name) + '</div>' +
-        (m.core ? '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/15 text-[#ff6b7d] border border-[#e5394f]/35 text-[9px] font-bold shrink-0">CORE</span>' : '') +
+        '<div class="text-[15px] font-bold text-white truncate" title="' + esc(m.name) + '">' + esc(m.name) + '</div>' +
+        (m.core ? '<span class="px-2 py-0.5 rounded bg-[#e5394f]/15 text-[#ff6b7d] border border-[#e5394f]/35 text-[10px] font-bold shrink-0">CORE</span>' : '') +
         '</div>' +
-        '<div class="text-[11px] text-[#8f9bb3] mt-0.5 truncate">' + (m.downloads ? ('&#8595; ' + esc(m.downloads) + ' &bull; ') : '') + esc(m.author || 'Modrinth') + ' &bull; ' + catTag + '</div>' +
-        '<p class="text-[11px] text-[#98a6c0] mt-1.5 line-clamp-2 leading-relaxed">' + esc(m.desc || '') + '</p>' +
+        '<div class="text-xs text-[#8f9bb3] mt-0.5 truncate">' + (m.downloads ? ('&#8595; ' + esc(m.downloads) + ' &bull; ') : '') + esc(m.author || 'Modrinth') + ' &bull; ' + catTag + '</div>' +
+        '<p class="text-xs text-[#98a6c0] mt-1.5 line-clamp-2 leading-relaxed">' + esc(m.desc || '') + '</p>' +
         '</div></div>' +
-        '<div class="flex items-center justify-between pt-2.5 border-t border-[#1e273a]"><span class="text-[11px] text-[#2fc96b] font-medium">&#10003; Modrinth Verified</span>' +
+        '<div class="flex items-center justify-between pt-2.5 border-t border-white/[0.08]"><span class="text-xs text-[#2fc96b] font-medium">&#10003; Modrinth Verified</span>' +
         actionHtml + '</div></div>';
     }).join('');
 

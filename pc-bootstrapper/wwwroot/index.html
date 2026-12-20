@@ -26,9 +26,15 @@
     }
 
     * { box-sizing: border-box; }
+    /* Confident desktop-client UI scale (matches FastClient / Lunar visual weight across 720p-4K) */
+    html { font-size: 15.5px; }
+    @media (min-width: 1280px) { html { font-size: 16.5px; } }
+    @media (min-width: 1536px) { html { font-size: 17.5px; } }
+    @media (min-width: 1920px) { html { font-size: 18.5px; } }
     body {
       margin: 0;
       font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
       background-color: var(--bg-base);
       background-image:
         radial-gradient(ellipse 700px 460px at 10% 0%, rgba(var(--ambient-1), 0.13), transparent 70%),
@@ -507,23 +513,23 @@
           <div class="w-9 h-9 rounded-xl btn-crimson flex items-center justify-center text-base font-bold shrink-0" style="box-shadow: 0 0 18px rgba(229, 57, 79, 0.35);">
             &#9876;
           </div>
-          <span class="font-display text-xl tracking-wide text-white whitespace-nowrap">PVP <b class="text-[#e5394f]">PRACTICE</b></span>
+          <span class="font-display text-2xl font-bold tracking-wide text-white whitespace-nowrap">PVP <b class="text-[#e5394f]">PRACTICE</b></span>
         </button>
       </div>
 
       <!-- Center: Nav Links -->
-      <nav class="flex items-center justify-self-center gap-1 sm:gap-2 shrink-0">
-        <button data-tab="play" id="navPlay" class="top-tab active px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap">Play</button>
-        <button data-tab="explore" id="navExplore" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+      <nav class="flex items-center justify-self-center gap-1.5 sm:gap-2.5 shrink-0">
+        <button data-tab="play" id="navPlay" class="top-tab active px-3.5 sm:px-4 py-2 text-sm font-semibold cursor-pointer whitespace-nowrap">Play</button>
+        <button data-tab="explore" id="navExplore" class="top-tab px-3.5 sm:px-4 py-2 text-sm font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
           <span>Mods</span>
-          <i id="navExploreLock" data-lucide="lock" class="w-3 h-3 text-[#8f9bb3]"></i>
+          <i id="navExploreLock" data-lucide="lock" class="w-3.5 h-3.5 text-[#8f9bb3]"></i>
         </button>
-        <button data-tab="looks" id="navLooks" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+        <button data-tab="looks" id="navLooks" class="top-tab px-3.5 sm:px-4 py-2 text-sm font-semibold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
           <span>Looks</span>
-          <i id="navLooksLock" data-lucide="lock" class="w-3 h-3 text-[#8f9bb3]"></i>
+          <i id="navLooksLock" data-lucide="lock" class="w-3.5 h-3.5 text-[#8f9bb3]"></i>
         </button>
-        <button data-tab="accounts" id="navAccounts" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap">Accounts</button>
-        <button data-tab="settings" id="navSettings" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap">Settings</button>
+        <button data-tab="accounts" id="navAccounts" class="top-tab px-3.5 sm:px-4 py-2 text-sm font-semibold cursor-pointer whitespace-nowrap">Accounts</button>
+        <button data-tab="settings" id="navSettings" class="top-tab px-3.5 sm:px-4 py-2 text-sm font-semibold cursor-pointer whitespace-nowrap">Settings</button>
       </nav>
 
       <!-- Right Controls: Tutorial (?) + Active Account Switcher (with Google Link status) -->
@@ -534,13 +540,13 @@
 
         <div id="accountDropdownWrap" class="relative">
           <button id="openAccountsBtn" class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#101624] hover:bg-[#161f33] border border-[#222c41] hover:border-[#32415f] transition cursor-pointer">
-            <div id="topAvatarInitial" class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/40 flex items-center justify-center text-xs font-bold text-white">P</div>
+            <div id="topAvatarInitial" class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/40 flex items-center justify-center text-xs font-bold text-white">P</div>
             <div class="text-left leading-tight">
               <div class="flex items-center gap-1.5">
-                <span id="topAccountName" class="text-xs font-bold text-white">ProtonSir</span>
+                <span id="topAccountName" class="text-[13px] font-bold text-white">ProtonSir</span>
                 <span id="topSyncDot" class="w-2 h-2 rounded-full bg-[#f5b942]" title="Not linked with Google"></span>
               </div>
-              <div id="topAccountSub" class="text-[10px] text-[#8f9bb3]">Local</div>
+              <div id="topAccountSub" class="text-[11px] text-[#8f9bb3]">Local</div>
             </div>
             <i id="topAccChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-[#8f9bb3] transition-transform duration-200"></i>
           </button>
@@ -627,7 +633,7 @@
 
       <!-- ==================== VIEW 1: PLAY (HOME: LEFT HERO + RIGHT LEADERBOARD/PROFILE/FRIENDS) ==================== -->
       <section id="tab-play" class="tab-view h-full">
-        <div class="grid grid-cols-12 gap-4 lg:gap-5 items-stretch h-[calc(100vh-92px)] min-h-0">
+        <div class="grid grid-cols-12 gap-4 lg:gap-5 items-stretch h-full min-h-0">
 
           <!-- LEFT (7 cols): Main PvP Practice Hero Stage (Zero Clutter, No Sponsor, No Fake Bottom Cards) -->
           <div id="heroStage" class="col-span-7 min-w-0 min-h-0 relative overflow-clip flex flex-col justify-between scene-arena">
@@ -644,11 +650,11 @@
             <!-- Top Bar inside Hero -->
             <div class="relative z-10 p-4 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2.5 py-1 rounded-lg bg-[#f5b942]/12 border border-[#f5b942]/30 text-[#f5b942] text-[11px] font-bold tracking-wider uppercase font-display">
+                <span class="px-3 py-1 rounded-lg bg-[#f5b942]/12 border border-[#f5b942]/30 text-[#f5b942] text-xs font-bold tracking-wider uppercase font-display">
                   Season 1: Obsidian Crown
                 </span>
-                <span id="packStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#101624]/85 text-[#f5b942] border border-[#222c41]">
-                  <span class="w-1.5 h-1.5 rounded-full bg-[#f5b942]"></span>
+                <span id="packStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-[#101624]/85 text-[#f5b942] border border-[#222c41]">
+                  <span class="w-2 h-2 rounded-full bg-[#f5b942]"></span>
                   Modpack Not Installed
                 </span>
               </div>
@@ -663,33 +669,33 @@
             </div>
 
             <!-- Bottom Launch Control Bar -->
-            <div class="relative z-10 px-5 py-4 flex items-end justify-between gap-3 border-t border-white/10 bg-[#070a12]/72 backdrop-blur-md shrink-0">
+            <div class="relative z-10 px-5 py-4 flex items-end justify-between gap-3 border-t border-white/10 bg-[#070a12]/78 backdrop-blur-md shrink-0">
               <div>
-                <div class="flex items-center gap-2">
-                  <h1 class="font-display text-3xl font-bold tracking-wide text-white leading-none">PVP PRACTICE</h1>
-                  <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[#141b2c] text-[#e5394f] border border-[#222c41]">v7.5.8</span>
+                <div class="flex items-center gap-2.5">
+                  <h1 class="font-display text-3xl xl:text-4xl font-bold tracking-wide text-white leading-none">PVP PRACTICE</h1>
+                  <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-[#141b2c] text-[#e5394f] border border-[#222c41]">v7.5.8</span>
                 </div>
-                <p class="text-xs text-[#8f9bb3] mt-1">Minecraft 1.21.11 &bull; Fabric 0.20.1 &bull; 13 MCTiers Modes &bull; Narrator Auto-Off</p>
+                <p class="text-[13px] text-[#98a6c0] mt-1.5">Minecraft 1.21.11 &bull; Fabric 0.20.1 &bull; 14 MCTiers Modes &bull; Narrator Auto-Off</p>
               </div>
 
               <!-- Dynamic Action Area -->
               <div class="flex items-center gap-2.5">
                 <!-- STATE A: NOT INSTALLED -->
-                <button id="installPackBtn" class="px-7 py-3.5 rounded-xl btn-crimson font-bold text-sm sm:text-base flex items-center gap-2.5 cursor-pointer">
+                <button id="installPackBtn" class="px-8 py-3.5 rounded-xl btn-crimson font-bold text-base flex items-center gap-2.5 cursor-pointer">
                   <i data-lucide="download" class="w-5 h-5"></i>
                   Install Modpack
                 </button>
 
                 <!-- STATE B: READY TO PLAY -->
-                <div id="playReadyGroup" class="hidden flex items-center gap-2">
-                  <button id="playGameBtn" class="px-8 py-3.5 rounded-xl btn-crimson font-bold text-base flex items-center gap-2.5 cursor-pointer">
+                <div id="playReadyGroup" class="hidden flex items-center gap-2.5">
+                  <button id="playGameBtn" class="px-9 py-3.5 rounded-xl btn-crimson font-bold text-base tracking-wide flex items-center gap-2.5 cursor-pointer">
                     <i data-lucide="play" class="w-5 h-5 fill-current"></i>
                     Play
                   </button>
-                  <button id="quickModsBtn" title="Modrinth Mods" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer">
+                  <button id="quickModsBtn" title="Modrinth Mods" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#98a6c0] hover:text-white cursor-pointer">
                     <i data-lucide="compass" class="w-5 h-5"></i>
                   </button>
-                  <button id="quickLooksBtn" title="Skins & Capes" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer">
+                  <button id="quickLooksBtn" title="Skins & Capes" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#98a6c0] hover:text-white cursor-pointer">
                     <i data-lucide="shirt" class="w-5 h-5"></i>
                   </button>
                 </div>
@@ -713,114 +719,122 @@
           </div>
 
           <!-- RIGHT (5 cols): Live Leaderboard <-> My Profile Toggle + Friends Panel (Website Sync) -->
-          <div class="col-span-5 min-w-0 pvp-card flex flex-col overflow-hidden">
+          <div class="col-span-5 min-w-0 min-h-0 pvp-card flex flex-col overflow-hidden">
             <!-- Panel Header with Smart Toggle -->
-            <div class="p-4 border-b border-[#222c41] bg-[#0e1320] flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5">
-                <button id="rightTabBoard" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#222c41] cursor-pointer">
+            <div class="px-4 py-3.5 border-b border-white/10 bg-[#0e1320] flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center gap-2">
+                <button id="rightTabBoard" class="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[#141b2c] text-white border border-white/12 cursor-pointer">
                   <span id="rightMainTitle">Leaderboard</span>
                 </button>
-                <button id="rightTabFriends" class="px-3 py-1.5 rounded-lg text-xs font-bold btn-emerald flex items-center gap-1.5 cursor-pointer">
-                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                <button id="rightTabFriends" class="px-3.5 py-2 rounded-xl text-[13px] font-bold btn-emerald flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="users" class="w-4 h-4"></i>
                   <span>Friends</span>
-                  <span id="friendsBadge" class="px-1.5 py-0.2 rounded-full bg-[#2fc96b] text-[#070a12] text-[10px] font-extrabold">2</span>
+                  <span id="friendsBadge" class="px-1.5 py-0.5 rounded-full bg-[#2fc96b] text-[#070a12] text-[10px] font-extrabold leading-none">2</span>
                 </button>
               </div>
 
               <!-- Smart Toggle Button: "Link Google" -> once linked becomes "My Profile" <-> "Leaderboard" -->
-              <button id="profileBoardToggleBtn" class="px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+              <button id="profileBoardToggleBtn" class="px-3.5 py-2 rounded-xl btn-crimson text-[13px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <i data-lucide="link-2" class="w-4 h-4"></i>
                 <span id="profileBoardToggleText">Link Google</span>
               </button>
             </div>
 
             <!-- SUB-PANEL A: LIVE LEADERBOARD -->
-            <div id="rightPanelLeaderboard" class="flex-1 flex flex-col p-4 overflow-y-auto">
-              <div class="flex items-center justify-between mb-3">
-                <div class="flex items-center gap-1 bg-[#101624] p-1 rounded-lg border border-[#222c41]">
-                  <button data-lb="overall" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-[#141b2c] text-white cursor-pointer">Overall</button>
-                  <button data-lb="today" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Today</button>
-                  <button data-lb="weekly" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">This Week</button>
+            <div id="rightPanelLeaderboard" class="flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
+              <div class="flex items-center justify-between mb-3 shrink-0">
+                <div class="flex items-center gap-1 bg-[#101624] p-1 rounded-xl border border-[#222c41]">
+                  <button data-lb="overall" class="lb-seg-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#141b2c] text-white cursor-pointer">Overall</button>
+                  <button data-lb="today" class="lb-seg-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Today</button>
+                  <button data-lb="weekly" class="lb-seg-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">This Week</button>
                 </div>
-                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2 py-1 rounded-lg border border-transparent hover:border-[#e5394f]/50 hover:bg-[#141b2c] text-[11px] text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1 transition cursor-pointer" title="Open website in Chrome">
+                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2.5 py-1 rounded-lg border border-transparent hover:border-[#e5394f]/50 hover:bg-[#141b2c] text-xs text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1.5 transition cursor-pointer" title="Open website in Chrome">
                   <span>pvp-practice.pages.dev</span>
-                  <i data-lucide="external-link" class="w-3 h-3 opacity-75"></i>
+                  <i data-lucide="external-link" class="w-3.5 h-3.5 opacity-75"></i>
                 </a>
               </div>
 
-              <div id="leaderboardRows" class="space-y-1.5 flex-1 overflow-y-auto pr-1" style="max-height: 365px;"></div>
+              <div id="leaderboardRows" class="space-y-2 flex-1 min-h-0 overflow-y-auto pr-1"></div>
 
               <!-- Pinned "Your Rank" Bar (Shown when user is outside Top 10, e.g., #2,418 or #14,820) -->
-              <div id="pinnedMyRankWrap" class="hidden mt-2 pt-2 border-t border-dashed border-[#32415f]">
-                <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8f9bb3] mb-1.5 px-1">
+              <div id="pinnedMyRankWrap" class="hidden mt-2.5 pt-2.5 border-t border-dashed border-[#32415f] shrink-0">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#8f9bb3] mb-1.5 px-1">
                   <span>Your Global Standing</span>
                   <span id="pinnedNextDelta" class="text-[#f5b942] font-semibold">+18 pts to next rank</span>
                 </div>
-                <div id="pinnedMyRankRow" class="px-3 py-2.5 rounded-xl bg-[#161c2e] border border-[#e5394f]/70 shadow-[0_0_14px_rgba(229,57,79,0.2)] flex items-center justify-between gap-2"></div>
+                <div id="pinnedMyRankRow" class="px-3.5 py-2.5 rounded-xl bg-[#161c2e] border border-[#e5394f]/70 shadow-[0_0_14px_rgba(229,57,79,0.2)] flex items-center justify-between gap-2"></div>
               </div>
 
-              <div id="lbFooterHint" class="mt-3 pt-2.5 border-t border-[#222c41] text-[11px] text-[#8f9bb3] flex flex-wrap items-center justify-between gap-2">
+              <div id="lbFooterHint" class="mt-3 pt-3 border-t border-white/10 text-xs text-[#8f9bb3] flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <span id="lbFooterStatus">Showing Top 10 &bull; Live Season Rankings</span>
                 <div class="flex items-center gap-1">
-                  <span class="text-[10px] text-[#8f9bb3] mr-0.5">Preview Rank:</span>
-                  <button data-demo-rank="4" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[10px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#4</button>
-                  <button data-demo-rank="2418" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#e5394f]/20 border border-[#e5394f]/60 text-[10px] font-mono text-white cursor-pointer">#2,418</button>
-                  <button data-demo-rank="14820" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[10px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#14,820</button>
+                  <span class="text-[11px] text-[#8f9bb3] mr-0.5">Preview Rank:</span>
+                  <button data-demo-rank="4" class="demo-rank-btn px-2 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[11px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#4</button>
+                  <button data-demo-rank="2418" class="demo-rank-btn px-2 py-0.5 rounded bg-[#e5394f]/20 border border-[#e5394f]/60 text-[11px] font-mono text-white cursor-pointer">#2,418</button>
+                  <button data-demo-rank="14820" class="demo-rank-btn px-2 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[11px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#14,820</button>
                 </div>
               </div>
             </div>
 
             <!-- SUB-PANEL B: MY PROFILE DATA (Flipped from Leaderboard button once Google-linked) -->
-            <div id="rightPanelProfile" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-4">
-              <div class="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#101624] border border-[#222c41]">
-                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] border-2 border-[#f5b942] flex items-center justify-center font-display text-xl font-bold text-white" id="profAvatar">P</div>
+            <div id="rightPanelProfile" class="hidden flex-1 min-h-0 flex flex-col p-4 overflow-y-auto gap-3.5">
+              <div class="flex items-center gap-4 p-4 rounded-xl bg-[#101624] border border-white/10 shrink-0">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] border-2 border-[#f5b942] flex items-center justify-center font-display text-2xl font-bold text-white shrink-0" id="profAvatar">P</div>
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2">
-                    <span id="profName" class="font-display text-xl font-bold text-white truncate">ProtonSir</span>
-                    <span class="px-2 py-0.5 rounded bg-[#2fc96b]/15 border border-[#2fc96b]/35 text-[#2fc96b] text-[10px] font-bold">SYNCED</span>
+                    <span id="profName" class="font-display text-2xl font-bold text-white truncate leading-tight">ProtonSir</span>
+                    <span class="px-2 py-0.5 rounded-md bg-[#2fc96b]/15 border border-[#2fc96b]/35 text-[#2fc96b] text-[11px] font-bold">SYNCED</span>
                   </div>
-                  <div class="text-xs text-[#8f9bb3]"><span id="profRankTitle">Unranked</span> &bull; Ranked Enabled</div>
+                  <div class="text-[13px] text-[#98a6c0] mt-0.5"><span id="profRankTitle">Unranked</span> &bull; Ranked Enabled</div>
                 </div>
               </div>
 
-              <div class="grid grid-cols-3 gap-2.5">
-                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
-                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Global</div>
-                  <div id="profGlobalRank" class="font-display text-2xl font-bold text-[#f5b942] mt-0.5">-</div>
+              <div class="grid grid-cols-3 gap-3 shrink-0">
+                <div class="p-3.5 rounded-xl bg-[#101624] border border-white/10 text-center">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8f9bb3]">Global</div>
+                  <div id="profGlobalRank" class="font-display text-3xl font-bold text-[#f5b942] mt-1 leading-none">-</div>
                 </div>
-                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
-                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Points</div>
-                  <div id="profPoints" class="font-display text-2xl font-bold text-white mt-0.5">-</div>
+                <div class="p-3.5 rounded-xl bg-[#101624] border border-white/10 text-center">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8f9bb3]">Points</div>
+                  <div id="profPoints" class="font-display text-3xl font-bold text-white mt-1 leading-none">-</div>
                 </div>
-                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
-                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Streak</div>
-                  <div id="profStreak" class="font-display text-2xl font-bold text-[#e5394f] mt-0.5">-</div>
+                <div class="p-3.5 rounded-xl bg-[#101624] border border-white/10 text-center">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8f9bb3]">Streak</div>
+                  <div id="profStreak" class="font-display text-3xl font-bold text-[#e5394f] mt-1 leading-none">-</div>
                 </div>
               </div>
 
-              <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-[#8f9bb3] mb-2">MCTiers Mode Ranks</div>
-                <div id="profModeRanks" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div class="flex-1 flex flex-col min-h-0">
+                <div class="text-xs font-bold uppercase tracking-wider text-[#98a6c0] mb-2.5">MCTiers Mode Ranks</div>
+                <div id="profModeRanks" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   <div class="col-span-full text-xs text-[#8f9bb3]">Loading cached mode ranks...</div>
                 </div>
+              </div>
+
+              <div class="mt-auto pt-3 border-t border-white/10 flex items-center justify-between text-xs text-[#8f9bb3] shrink-0">
+                <span>Season 1: Obsidian Crown &bull; Ranked Sync</span>
+                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2.5 py-1 rounded-lg border border-transparent hover:border-[#e5394f]/50 hover:bg-[#141b2c] text-xs text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1.5 transition cursor-pointer" title="Open website in Chrome">
+                  <span>pvp-practice.pages.dev</span>
+                  <i data-lucide="external-link" class="w-3.5 h-3.5 opacity-75"></i>
+                </a>
               </div>
             </div>
 
             <!-- SUB-PANEL C: FRIENDS & RIVALS (Synced with Website) -->
-            <div id="rightPanelFriends" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-3">
-              <div class="flex items-center gap-1.5 bg-[#101624] p-1 rounded-lg border border-[#222c41]">
-                <button data-ftab="list" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold bg-[#141b2c] text-white cursor-pointer">Friends (<span id="friendsCountSpan">0</span>)</button>
-                <button data-ftab="requests" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Requests (<span id="reqCountSpan">2</span>)</button>
-                <button data-ftab="challenges" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Races</button>
+            <div id="rightPanelFriends" class="hidden flex-1 min-h-0 flex flex-col p-4 overflow-hidden gap-3">
+              <div class="flex items-center gap-1.5 bg-[#101624] p-1 rounded-xl border border-[#222c41] shrink-0">
+                <button data-ftab="list" class="fr-seg-btn flex-1 py-2 rounded-lg text-[13px] font-semibold bg-[#141b2c] text-white cursor-pointer">Friends (<span id="friendsCountSpan">0</span>)</button>
+                <button data-ftab="requests" class="fr-seg-btn flex-1 py-2 rounded-lg text-[13px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Requests (<span id="reqCountSpan">2</span>)</button>
+                <button data-ftab="challenges" class="fr-seg-btn flex-1 py-2 rounded-lg text-[13px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Races</button>
               </div>
 
-              <div id="friendsContent" class="space-y-2 flex-1"></div>
+              <div id="friendsContent" class="space-y-2 flex-1 min-h-0 overflow-y-auto pr-1"></div>
 
-              <div class="mt-2 pt-2.5 border-t border-[#222c41] flex items-center justify-between text-[11px] text-[#8f9bb3]">
+              <div class="mt-auto pt-3 border-t border-white/10 flex items-center justify-between text-xs text-[#8f9bb3] shrink-0">
                 <span>Synced with Friends &amp; Rivals</span>
-                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2 py-1 rounded-lg border border-transparent hover:border-[#2fc96b]/50 hover:bg-[#141b2c] text-[11px] text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1 transition cursor-pointer" title="Open website in Chrome">
+                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2.5 py-1 rounded-lg border border-transparent hover:border-[#2fc96b]/50 hover:bg-[#141b2c] text-xs text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1.5 transition cursor-pointer" title="Open website in Chrome">
                   <span>pvp-practice.pages.dev</span>
-                  <i data-lucide="external-link" class="w-3 h-3 opacity-75"></i>
+                  <i data-lucide="external-link" class="w-3.5 h-3.5 opacity-75"></i>
                 </a>
               </div>
             </div>
