@@ -1598,12 +1598,16 @@
 
   function renderModMarkdown(md) {
     if (!md) return '<div class="text-[#8f9bb3]">No detailed description provided by the author.</div>';
-    var lines = String(md).replace(/\r\n/g, '\n').split('\n');
+    var raw = String(md).replace(/\r\n/g, '\n');
+    // Collapse multi-line linked badge markdown like [\n![alt](img)\n](url)
+    raw = raw.replace(/\[\s*!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)\s*\]\((https?:\/\/[^\s)]+)\)/g, '[![$1]($2)]($3)');
+    var lines = raw.split('\n');
     var out = [];
     var inList = false;
     function formatInline(s) {
       var safe = esc(s);
-      safe = safe.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" class="max-w-full rounded-lg my-2 border border-[#222c41]" />');
+      safe = safe.replace(/\[\s*!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)\s*\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$3" data-ext-url="$3" class="mod-ext-link inline-block my-1 mr-1.5"><img src="$2" alt="$1" class="max-h-12 rounded-lg border border-[#222c41] inline-block" /></a>');
+      safe = safe.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" data-zoom-img="$2" data-zoom-cap="$1" class="mod-about-img max-w-full rounded-lg my-2 border border-[#222c41] cursor-zoom-in" />');
       safe = safe.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" data-ext-url="$2" class="mod-ext-link text-[#58a6ff] hover:underline">$1</a>');
       safe = safe.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-[#141b2c] text-[#f5b942] font-mono text-[11px]">$1</code>');
       safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
@@ -1612,8 +1616,16 @@
     }
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim();
-      if (!line) {
+      if (!line || line === '---' || line === '***') {
         if (inList) { out.push('</ul>'); inList = false; }
+        continue;
+      }
+      var imgTag = line.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["'][^>]*>/i);
+      if (imgTag) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        var altMatch = line.match(/alt=["']([^"']*)["']/i);
+        var altText = altMatch ? altMatch[1] : '';
+        out.push('<img src="' + esc(imgTag[1]) + '" alt="' + esc(altText) + '" data-zoom-img="' + esc(imgTag[1]) + '" data-zoom-cap="' + esc(altText) + '" class="mod-about-img max-w-full rounded-lg my-2 border border-[#222c41] cursor-zoom-in" />');
         continue;
       }
       if (/^<[^>]+>$/.test(line)) continue;
@@ -1637,17 +1649,49 @@
     return out.join('');
   }
 
-  function openModLightbox(url, caption) {
+  var lbState = { items: [], index: 0, scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
+
+  function applyLightboxTransform() {
+    var img = $('modLightboxImg');
+    if (!img) return;
+    if (lbState.scale <= 1) { lbState.scale = 1; lbState.tx = 0; lbState.ty = 0; }
+    img.style.transform = 'translate(' + Math.round(lbState.tx) + 'px, ' + Math.round(lbState.ty) + 'px) scale(' + lbState.scale.toFixed(2) + ')';
+    img.style.cursor = lbState.scale > 1 ? (lbState.dragging ? 'grabbing' : 'grab') : 'zoom-in';
+    if ($('modLightboxZoomPct')) $('modLightboxZoomPct').textContent = Math.round(lbState.scale * 100) + '%';
+  }
+
+  function setLightboxZoom(nextScale) {
+    lbState.scale = Math.max(1, Math.min(4, nextScale));
+    if (lbState.scale === 1) { lbState.tx = 0; lbState.ty = 0; }
+    applyLightboxTransform();
+  }
+
+  function showLightboxIndex(idx) {
+    if (!lbState.items.length) return;
+    lbState.index = (idx + lbState.items.length) % lbState.items.length;
+    var item = lbState.items[lbState.index];
+    lbState.scale = 1; lbState.tx = 0; lbState.ty = 0;
+    if ($('modLightboxImg')) $('modLightboxImg').src = item.url;
+    if ($('modLightboxCaption')) $('modLightboxCaption').textContent = item.caption || '';
+    if ($('modLightboxCounter')) $('modLightboxCounter').textContent = lbState.items.length > 1 ? ((lbState.index + 1) + ' / ' + lbState.items.length) : '';
+    var multi = lbState.items.length > 1;
+    if ($('modLightboxPrev')) $('modLightboxPrev').classList.toggle('hidden', !multi);
+    if ($('modLightboxNext')) $('modLightboxNext').classList.toggle('hidden', !multi);
+    applyLightboxTransform();
+  }
+
+  function openModLightbox(url, caption, items, index) {
     var lb = $('modGalleryLightbox');
     if (!lb || !url) return;
-    if ($('modLightboxImg')) $('modLightboxImg').src = url;
-    if ($('modLightboxCaption')) $('modLightboxCaption').textContent = caption || '';
+    lbState.items = (Array.isArray(items) && items.length) ? items : [{ url: url, caption: caption || '' }];
+    showLightboxIndex(typeof index === 'number' ? index : 0);
     lb.classList.remove('hidden');
   }
 
   function closeModLightbox() {
     var lb = $('modGalleryLightbox');
     if (lb) lb.classList.add('hidden');
+    lbState.dragging = false;
   }
 
   function closeModDetailModal() {
@@ -1741,14 +1785,15 @@
       if ($('modDetailTags')) $('modDetailTags').innerHTML = tags.join('');
 
       if (Array.isArray(det.gallery) && det.gallery.length && $('modDetailGalleryWrap') && $('modDetailGallery')) {
+        var galItems = det.gallery.slice(0, 12).map(function (g) { return { url: g.url, caption: g.title || g.description || '' }; });
         $('modDetailGalleryWrap').classList.remove('hidden');
-        $('modDetailGallery').innerHTML = det.gallery.slice(0, 8).map(function (g) {
-          return '<button type="button" data-img-url="' + esc(g.url) + '" data-img-cap="' + esc(g.title || g.description || '') + '" class="mod-gal-thumb shrink-0 rounded-xl overflow-hidden border border-[#222c41] hover:border-[#e5394f] transition cursor-pointer bg-[#070a12]">' +
+        $('modDetailGallery').innerHTML = galItems.map(function (g, idx) {
+          return '<button type="button" data-img-idx="' + idx + '" data-img-url="' + esc(g.url) + '" data-img-cap="' + esc(g.caption) + '" class="mod-gal-thumb shrink-0 rounded-xl overflow-hidden border border-[#222c41] hover:border-[#e5394f] transition cursor-pointer bg-[#070a12]">' +
             '<img src="' + esc(g.url) + '" alt="" class="h-28 w-48 object-cover block" loading="lazy" /></button>';
         }).join('');
         $('modDetailGallery').querySelectorAll('.mod-gal-thumb').forEach(function (t) {
           markBound(t, 'click');
-          t.addEventListener('click', function () { openModLightbox(t.dataset.imgUrl, t.dataset.imgCap); });
+          t.addEventListener('click', function () { openModLightbox(t.dataset.imgUrl, t.dataset.imgCap, galItems, Number(t.dataset.imgIdx || 0)); });
         });
       }
 
@@ -1759,6 +1804,11 @@
             ev.preventDefault();
             var u = a.dataset.extUrl;
             if (u) send('openUrl', { url: u }).catch(function () { });
+          });
+        });
+        $('modDetailBody').querySelectorAll('.mod-about-img').forEach(function (im) {
+          im.addEventListener('click', function () {
+            if (im.dataset.zoomImg) openModLightbox(im.dataset.zoomImg, im.dataset.zoomCap || '');
           });
         });
       }
@@ -3100,10 +3150,52 @@
       if (d && d.projectUrl) send('openUrl', { url: d.projectUrl }).catch(function (err) { showToast(err.message, true); });
     });
     bind('closeModLightboxBtn', 'click', closeModLightbox);
+    bind('modLightboxZoomIn', 'click', function () { setLightboxZoom(lbState.scale + 0.5); });
+    bind('modLightboxZoomOut', 'click', function () { setLightboxZoom(lbState.scale - 0.5); });
+    bind('modLightboxZoomReset', 'click', function () { setLightboxZoom(1); });
+    bind('modLightboxPrev', 'click', function () { showLightboxIndex(lbState.index - 1); });
+    bind('modLightboxNext', 'click', function () { showLightboxIndex(lbState.index + 1); });
     var detailBackdrop = $('modDetailModal');
     if (detailBackdrop) detailBackdrop.addEventListener('click', function (e) { if (e.target === detailBackdrop) closeModDetailModal(); });
     var lbBackdrop = $('modGalleryLightbox');
-    if (lbBackdrop) lbBackdrop.addEventListener('click', function (e) { if (e.target === lbBackdrop) closeModLightbox(); });
+    var lbStage = $('modLightboxStage');
+    var lbImg = $('modLightboxImg');
+    if (lbBackdrop) lbBackdrop.addEventListener('click', function (e) { if (e.target === lbBackdrop || e.target === lbStage) closeModLightbox(); });
+    if (lbStage) lbStage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      setLightboxZoom(lbState.scale + (e.deltaY < 0 ? 0.35 : -0.35));
+    }, { passive: false });
+    if (lbImg) {
+      lbImg.addEventListener('dblclick', function () { setLightboxZoom(lbState.scale > 1.05 ? 1 : 2.2); });
+      lbImg.addEventListener('mousedown', function (e) {
+        if (lbState.scale <= 1) return;
+        lbState.dragging = true;
+        lbState.sx = e.clientX - lbState.tx;
+        lbState.sy = e.clientY - lbState.ty;
+        applyLightboxTransform();
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (!lbState.dragging) return;
+        lbState.tx = e.clientX - lbState.sx;
+        lbState.ty = e.clientY - lbState.sy;
+        applyLightboxTransform();
+      });
+      window.addEventListener('mouseup', function () {
+        if (!lbState.dragging) return;
+        lbState.dragging = false;
+        applyLightboxTransform();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      var lb = $('modGalleryLightbox');
+      if (!lb || lb.classList.contains('hidden')) return;
+      if (e.key === 'Escape') closeModLightbox();
+      else if (e.key === 'ArrowLeft') showLightboxIndex(lbState.index - 1);
+      else if (e.key === 'ArrowRight') showLightboxIndex(lbState.index + 1);
+      else if (e.key === '+' || e.key === '=') setLightboxZoom(lbState.scale + 0.5);
+      else if (e.key === '-') setLightboxZoom(lbState.scale - 0.5);
+      else if (e.key === '0') setLightboxZoom(1);
+    });
 
     // Looks tab
     bind('skinUploadInput', 'change', function (e) {

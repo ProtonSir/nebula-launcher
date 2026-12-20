@@ -23,8 +23,9 @@ public sealed class MainForm : Form
         Text = "PvP Practice";
         BackColor = Color.FromArgb(7, 10, 18);
         StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(1280, 760);
+        MinimumSize = new Size(1120, 680);
         WindowState = FormWindowState.Maximized;
-        MinimumSize = new Size(1024, 680);
         AutoScaleMode = AutoScaleMode.Dpi;
         try
         {
@@ -87,6 +88,7 @@ public sealed class MainForm : Form
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
             bool debug = _options.SelfTest || _options.SelfTestPhase2 || _options.SelfTestTasks;
             core.Settings.AreDevToolsEnabled = debug;
             core.Settings.AreBrowserAcceleratorKeysEnabled = debug;
