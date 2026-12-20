@@ -459,7 +459,7 @@ public static class SelfTestRunner
                 string unboundRaw = DecodeJsString(await form.ExecuteScriptAsync("JSON.stringify(window.__pvpTest.auditButtons())"), "audit failed");
                 bool looksOk = GetStr(s, "activeTab") == "looks" && skinCards >= 18 && capeCards >= 12 &&
                                skinThumbs >= 18 && capePreviews >= 11 && viewerLive &&
-                               Math.Abs(lightGlobal - 1.1) < 0.01 && Math.Abs(lightCamera - 0.65) < 0.01 && unboundRaw == "[]";
+                               Math.Abs(lightGlobal - 2.65) < 0.01 && Math.Abs(lightCamera - 0.85) < 0.01 && unboundRaw == "[]";
                 Check("looks-tab-real-previews-and-lighting", looksOk,
                     $"tab={GetStr(s, "activeTab")}, skin_cards={skinCards}, real_skin_thumbs={skinThumbs}, cape_cards={capeCards}, cape_previews={capePreviews}, live_viewer={viewerLive}, globalLight={lightGlobal}, cameraLight={lightCamera}, unbound_buttons={unboundRaw}");
             }

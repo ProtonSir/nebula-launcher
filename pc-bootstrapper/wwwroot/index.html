@@ -661,37 +661,50 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 2: MODS (MODRINTH VERIFIED ONLY + ALL REAL CORE MODS) ==================== -->
-      <section id="tab-explore" class="tab-view hidden space-y-5">
+      <!-- ==================== VIEW 2: MODS (FASTCLIENT-STYLE MODRINTH VERIFIED ONLY) ==================== -->
+      <section id="tab-explore" class="tab-view hidden space-y-5 pb-20">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2.5 flex-wrap">
-              <h2 class="font-display text-3xl font-bold text-white">MODS &amp; PACKS</h2>
+              <h2 class="font-display text-3xl font-bold text-white">EXPLORE</h2>
               <span class="px-2.5 py-1 rounded-lg btn-emerald text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Modrinth Verified Only
               </span>
             </div>
-            <p class="text-xs text-[#8f9bb3] mt-1">Only verified Modrinth downloads allowed. CurseForge &amp; local .jar uploads are blocked for fair Ranked play.</p>
+            <p class="text-xs text-[#8f9bb3] mt-1">Browse &amp; install verified Modrinth mods, resource packs, and shaders for Minecraft 1.21.11. CurseForge &amp; local .jar uploads are blocked.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1 md:w-64">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="relative flex-1 min-w-[200px] md:w-64">
               <i data-lucide="search" class="w-4 h-4 text-[#8f9bb3] absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input id="modSearchInput" type="text" placeholder="Search Modrinth..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+              <input id="modSearchInput" type="text" placeholder="Search mods on Modrinth..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f] transition" />
             </div>
-            <button id="filterInstalledBtn" class="px-3.5 py-2 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer whitespace-nowrap">
-              Installed (<span id="installedModCount">0</span>)
-            </button>
+            <div class="inline-flex items-center rounded-xl bg-[#0d1320] border border-[#222c41] p-1 gap-1">
+              <button id="browseModrinthBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-[#2fc96b] border border-[#2fc96b]/40 cursor-pointer whitespace-nowrap transition flex items-center gap-1.5">
+                <i data-lucide="globe" class="w-3.5 h-3.5"></i> Modrinth
+              </button>
+              <button id="filterInstalledBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer whitespace-nowrap transition flex items-center gap-1.5">
+                <i data-lucide="package-check" class="w-3.5 h-3.5"></i> Installed (<span id="installedModCount">0</span>)
+              </button>
+            </div>
           </div>
-        </div>
-
-        <div class="flex items-center gap-2 overflow-x-auto pb-1">
-          <button data-cat="all" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer">All</button>
-          <button data-cat="mods" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Mods</button>
-          <button data-cat="resourcepacks" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Resource Packs</button>
-          <button data-cat="shaders" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Shaders</button>
         </div>
 
         <div id="modrinthGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
+
+        <!-- FastClient-style floating bottom category dock (Modrinth verified categories only) -->
+        <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+          <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-2xl bg-[#0b0f19]/92 border border-[#26324a] shadow-2xl backdrop-blur-md">
+            <button data-cat="mods" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/65 cursor-pointer transition flex items-center gap-1.5">
+              <i data-lucide="box" class="w-3.5 h-3.5 text-[#58a6ff]"></i> Mods
+            </button>
+            <button data-cat="resourcepacks" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
+              <i data-lucide="image" class="w-3.5 h-3.5 text-[#f472b6]"></i> Resource Packs
+            </button>
+            <button data-cat="shaders" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#f5b942]"></i> Shaders
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== VIEW 3: LOOKS (SKINS & CAPES) ==================== -->

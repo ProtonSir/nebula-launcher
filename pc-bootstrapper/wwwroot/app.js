@@ -37,10 +37,15 @@
     friendsLoadedFor: ''
     ,
     onlyInstalledMods: false,
-    modCategory: 'all',
+    modCategory: 'mods',
     modQuery: '',
     modSearchTimer: null,
     modsRequestSeq: 0,
+    modsCore: [],
+    modsExtra: [],
+    modsResults: [],
+    modsLoading: false,
+    modsSearchError: '',
     looksSkinPreviewUrl: '',
     looksCapePreviewUrl: '',
     looksPreviewApply: null,
@@ -501,68 +506,80 @@
     return c.toDataURL('image/png');
   }
 
-  // Skinview3d lighting: global 1.1 + camera 0.65 keeps true crisp Minecraft colors
-  // (the old 3.2 lighting washed every skin out to solid white).
+  // FastClient-grade skinview3d v3 lighting: bright, crisp Minecraft colors with clean 3D depth.
   function applySkinLighting(viewer) {
     try {
-      if (viewer.globalLight) viewer.globalLight.intensity = 1.1;
-      if (viewer.cameraLight) viewer.cameraLight.intensity = 0.65;
+      if (viewer.globalLight) viewer.globalLight.intensity = 2.65;
+      if (viewer.cameraLight) {
+        viewer.cameraLight.intensity = 0.85;
+        viewer.cameraLight.position.set(10, 18, 32);
+      }
     } catch (e) { }
   }
 
-  // Pure Three.js bone rotations (no external files). kind: hero | left | right | looks.
+  // Clean FastClient-grade Three.js bone poses. kind: hero | left | right | looks.
   function applyPose(player, kind, t) {
     if (!player || !player.skin) return;
     var skin = player.skin;
     var cape = player.cape;
-    var breath = Math.sin(t || 0);
+    var time = t || 0;
+    var breath = Math.sin(time * 2.1);
+    // Reset every bone cleanly before applying pose
+    skin.head.rotation.set(0, 0, 0);
+    skin.body.rotation.set(0, 0, 0);
+    skin.rightArm.rotation.set(0, 0, 0);
+    skin.leftArm.rotation.set(0, 0, 0);
+    skin.rightLeg.rotation.set(0, 0, 0);
+    skin.leftLeg.rotation.set(0, 0, 0);
+    player.position.y = 0;
+
     if (kind === 'hero') {
-      // Confident ~18 degree PvP idle stance with a slow breathing cycle.
-      player.rotation.y = 0.314;
-      player.position.y = 0.16 * breath;
-      skin.body.rotation.x = 0.028 * breath;
-      skin.head.rotation.y = 0.09 * Math.sin(t * 0.5);
-      skin.head.rotation.x = -0.05;
-      skin.rightArm.rotation.x = -0.62 + 0.06 * breath;
-      skin.rightArm.rotation.z = -0.20;
-      skin.leftArm.rotation.x = -0.30 - 0.05 * breath;
-      skin.leftArm.rotation.z = 0.34;
-      skin.rightLeg.rotation.x = 0.12;
-      skin.rightLeg.rotation.z = 0.05;
-      skin.leftLeg.rotation.x = -0.14;
-      skin.leftLeg.rotation.z = -0.07;
-      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.02 * Math.sin(t);
+      // FastClient Center Hero: tall, confident, relaxed arms, subtle leg stance, eyes forward
+      skin.head.rotation.y = -0.08 + 0.04 * Math.sin(time * 0.7);
+      skin.head.rotation.x = 0.03 + 0.015 * breath;
+      skin.rightArm.rotation.z = -0.09 - 0.025 * breath;
+      skin.rightArm.rotation.x = 0.05;
+      skin.leftArm.rotation.z = 0.09 + 0.025 * breath;
+      skin.leftArm.rotation.x = -0.05;
+      skin.rightLeg.rotation.z = -0.045;
+      skin.leftLeg.rotation.z = 0.045;
+      skin.rightLeg.rotation.x = -0.03;
+      skin.leftLeg.rotation.x = 0.03;
+      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.02 * Math.sin(time);
     } else if (kind === 'left') {
-      // Slight wave / ready arm pose.
-      player.rotation.y = 0.314;
-      player.position.y = 0.14 * breath;
-      skin.head.rotation.y = 0.14;
-      skin.rightArm.rotation.x = -0.22;
-      skin.rightArm.rotation.z = -1.05 + 0.10 * Math.sin(t * 2);
-      skin.leftArm.rotation.x = 0.10 * breath;
-      skin.leftArm.rotation.z = 0.16;
-      skin.rightLeg.rotation.x = 0.08;
-      skin.leftLeg.rotation.x = -0.06;
+      // FastClient Left Character: friendly high hand wave
+      player.rotation.y = 0.24;
+      skin.head.rotation.y = -0.14;
+      skin.head.rotation.z = -0.05;
+      skin.head.rotation.x = 0.02;
+      skin.rightArm.rotation.x = -2.68;
+      skin.rightArm.rotation.z = -0.22 + 0.18 * Math.sin(time * 4.6);
+      skin.leftArm.rotation.z = 0.08 + 0.02 * breath;
+      skin.leftArm.rotation.x = 0.04;
+      skin.rightLeg.rotation.z = -0.04;
+      skin.leftLeg.rotation.z = 0.04;
       if (cape) cape.rotation.x = 0.07 * Math.PI + 0.015 * breath;
     } else if (kind === 'right') {
-      // Relaxed angled guard pose.
-      player.rotation.y = 0.314;
-      player.position.y = 0.12 * breath;
-      skin.head.rotation.y = -0.12;
-      skin.body.rotation.x = 0.02 * breath;
-      skin.rightArm.rotation.x = -0.30;
-      skin.rightArm.rotation.z = -0.38;
-      skin.leftArm.rotation.x = -0.34;
-      skin.leftArm.rotation.z = 0.52 + 0.05 * Math.sin(t);
-      skin.rightLeg.rotation.x = 0.10;
-      skin.leftLeg.rotation.x = -0.10;
+      // FastClient Right Character: cool folded/crossed arms
+      player.rotation.y = -0.24;
+      skin.head.rotation.y = 0.14 + 0.03 * Math.sin(time * 0.8);
+      skin.head.rotation.x = 0.05;
+      skin.rightArm.rotation.x = -0.78 + 0.02 * breath;
+      skin.rightArm.rotation.z = 0.46;
+      skin.rightArm.rotation.y = -0.24;
+      skin.leftArm.rotation.x = -0.82 - 0.02 * breath;
+      skin.leftArm.rotation.z = -0.46;
+      skin.leftArm.rotation.y = 0.24;
+      skin.rightLeg.rotation.z = -0.035;
+      skin.leftLeg.rotation.z = 0.035;
       if (cape) cape.rotation.x = 0.07 * Math.PI;
     } else {
       // Looks live preview: gentle idle breathing only (facing is user controlled).
-      skin.leftArm.rotation.z = 0.03 * Math.cos(t * 2) + 0.02 * Math.PI;
-      skin.rightArm.rotation.z = 0.03 * Math.cos(t * 2 + Math.PI) - 0.02 * Math.PI;
-      skin.body.rotation.x = 0.015 * breath;
-      if (cape) cape.rotation.x = 0.01 * Math.sin(t * 2) + 0.06 * Math.PI;
+      skin.leftArm.rotation.z = 0.08 + 0.025 * breath;
+      skin.rightArm.rotation.z = -0.08 - 0.025 * breath;
+      skin.rightLeg.rotation.z = -0.035;
+      skin.leftLeg.rotation.z = 0.035;
+      if (cape) cape.rotation.x = 0.01 * Math.sin(time * 2) + 0.06 * Math.PI;
     }
   }
 
@@ -610,7 +627,7 @@
         background: null,
         animation: heroAnim || new skinview3d.IdleAnimation(),
         zoom: 0.96,
-        fov: 45
+        fov: 38
       });
       applySkinLighting(heroViewer);
       heroViewer.autoRotate = false;
@@ -618,8 +635,8 @@
       heroViewer.controls.enableZoom = false;
       heroViewer.controls.enablePan = false;
       heroViewer.controls.enableDamping = true;
-      heroViewer.playerObject.rotation.y = 0.314;
-      heroViewer.camera.position.set(16, 18, heroViewer.camera.position.z || 55);
+      heroViewer.playerObject.rotation.y = 0.14;
+      heroViewer.camera.position.set(0, 1.5, 56);
       heroViewer.controls.update();
       loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
       heroViewerCanvas = canvas;
@@ -699,7 +716,7 @@
         canvas.width = 260; canvas.height = 340;
         var v = new skinview3d.SkinViewer({
           canvas: canvas, width: 260, height: 340, background: null,
-          renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.96
+          renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.94, fov: 38
         });
         applySkinLighting(v);
         Promise.resolve(v.loadSkin(skinUrl, { model: 'auto-detect' }))
@@ -707,8 +724,8 @@
           .catch(function () { })
           .then(function () {
             try {
-              applyPose(v.playerObject, pose === 'side' ? 'left' : pose, 0.8);
-              v.camera.position.set(14, 18, v.camera.position.z || 55);
+              applyPose(v.playerObject, pose === 'side' ? 'left' : pose, 0.5);
+              v.camera.position.set(0, 1.5, 56);
               v.controls.update();
               v.render();
               var url = canvas.toDataURL('image/png');
@@ -909,7 +926,7 @@
         node.innerHTML = '<div class="carousel-inner">' +
           '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span>' +
           (acc.googleLinked ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-[#f5b942]/20 text-[#f5b942] font-mono">SYNCED</span>' : '') + '</div>' +
-          '<div class="char3d-center" style="width:260px;height:340px"><canvas id="heroSkinCanvas" width="260" height="340" style="display:block;width:260px;height:340px;cursor:grab;filter:drop-shadow(0 0 12px rgba(255,255,255,0.16)) drop-shadow(0 16px 24px rgba(0,0,0,0.75));"></canvas></div>' +
+          '<div class="char3d-center" style="width:260px;height:340px"><canvas id="heroSkinCanvas" width="260" height="340" style="display:block;width:260px;height:340px;cursor:grab;filter:drop-shadow(0 0 6px rgba(255,255,255,0.52)) drop-shadow(0 0 18px rgba(255,255,255,0.22)) drop-shadow(0 16px 24px rgba(0,0,0,0.78));"></canvas></div>' +
           pillHtml + '</div>';
         var canvas = node.querySelector('#heroSkinCanvas');
         if (canvas) ensureHeroViewer(canvas, skinUrl, capeUrl);
@@ -1262,52 +1279,113 @@
 
   // ------------------------------------------------------------------ mods
 
-  function renderModrinth() {
-    var q = ($('modSearchInput').value || '').toLowerCase();
-    var grid = $('modrinthGrid');
-    $('installedModCount').textContent = state.mods.filter(function (m) { return m.installed; }).length;
-    var filtered = state.mods.filter(function (m) {
-      if (state.onlyInstalledMods && !m.installed) return false;
-      if (state.modCategory !== 'all' && m.cat !== state.modCategory) return false;
-      if (q && (m.name || '').toLowerCase().indexOf(q) < 0 && (m.desc || '').toLowerCase().indexOf(q) < 0) return false;
-      return true;
-    });
+  function updateModsModeUI() {
+    var mb = $('browseModrinthBtn');
+    var ib = $('filterInstalledBtn');
+    var inp = $('modSearchInput');
+    if (mb) {
+      mb.className = !state.onlyInstalledMods
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-[#2fc96b] border border-[#2fc96b]/40 cursor-pointer whitespace-nowrap transition flex items-center gap-1.5'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer whitespace-nowrap transition flex items-center gap-1.5';
+    }
+    if (ib) {
+      ib.className = state.onlyInstalledMods
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/55 cursor-pointer whitespace-nowrap transition flex items-center gap-1.5'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer whitespace-nowrap transition flex items-center gap-1.5';
+    }
+    if (inp) {
+      var catLabel = state.modCategory === 'resourcepacks' ? 'resource packs' : (state.modCategory === 'shaders' ? 'shaders' : 'mods');
+      inp.placeholder = state.onlyInstalledMods ? ('Filter installed ' + catLabel + '...') : ('Search ' + catLabel + ' on Modrinth...');
+    }
+  }
 
-    if (!filtered.length) {
-      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center text-xs text-[#8f9bb3]">' +
-        (state.modCategory === 'all' || state.onlyInstalledMods ? 'No mods match this filter. CurseForge and local .jar uploads are not allowed.' : 'Searching Modrinth...') + '</div>';
+  function renderModrinth() {
+    var q = ($('modSearchInput').value || '').trim().toLowerCase();
+    var grid = $('modrinthGrid');
+    if (!grid) return;
+    updateModsModeUI();
+
+    var installedAll = [].concat(state.modsCore || [], state.modsExtra || []);
+    var countEl = $('installedModCount');
+    if (countEl) countEl.textContent = installedAll.length;
+
+    var items = [];
+    if (state.onlyInstalledMods) {
+      items = installedAll.filter(function (m) {
+        if (m.cat && m.cat !== state.modCategory) return false;
+        if (q && (m.name || '').toLowerCase().indexOf(q) < 0 && (m.desc || '').toLowerCase().indexOf(q) < 0) return false;
+        return true;
+      });
+    } else {
+      // Show Modrinth results directly (never drop Modrinth's fuzzy/tag search matches via client-side substring filter).
+      items = (state.modsResults || []).slice();
+    }
+
+    if (!state.onlyInstalledMods && state.modsLoading && !items.length) {
+      grid.innerHTML = '<div class="col-span-full pvp-card p-10 text-center text-xs text-[#8f9bb3] flex items-center justify-center gap-2.5">' +
+        '<span class="w-4 h-4 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin inline-block"></span>' +
+        '<span>Loading verified Modrinth results...</span></div>';
       return;
     }
 
-    grid.innerHTML = filtered.map(function (m) {
-      return '<div class="pvp-card p-4 flex flex-col justify-between gap-3 hover:border-[#32415f] transition">' +
-        '<div><div class="flex items-start justify-between gap-2"><div><div class="text-sm font-bold text-white">' + esc(m.name) + '</div>' +
-        '<div class="text-[11px] text-[#8f9bb3] mt-0.5">' + esc(m.downloads || '') + (m.downloads ? ' &bull; ' : '') + esc(m.author || '') + '</div></div>' +
-        (m.core ? '<span class="px-2 py-0.5 rounded bg-[#e5394f]/15 text-[#ff6b7d] border border-[#e5394f]/35 text-[10px] font-bold">CORE</span>' : '') +
-        '</div><p class="text-xs text-[#8f9bb3] mt-2 leading-relaxed">' + esc(m.desc || '') + '</p></div>' +
-        '<div class="flex items-center justify-between pt-2.5 border-t border-[#222c41]"><span class="text-[11px] text-[#2fc96b]">Modrinth Verified</span>' +
-        (m.core
-          ? '<span class="px-3 py-1 rounded-lg bg-[#141b2c] text-[#8f9bb3] text-xs font-semibold">Protected</span>'
-          : '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>') +
-        '</div></div>';
+    if (!state.onlyInstalledMods && state.modsSearchError && !items.length) {
+      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center space-y-3">' +
+        '<div class="text-xs text-[#ff6b7d]">' + esc(state.modsSearchError) + '</div>' +
+        '<button id="retryModrinthBtn" class="px-4 py-1.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Retry Modrinth</button></div>';
+      var rb = $('retryModrinthBtn');
+      if (rb) { markBound(rb, 'click'); rb.addEventListener('click', loadMods); }
+      return;
+    }
+
+    if (!items.length) {
+      var catName = state.modCategory === 'resourcepacks' ? 'resource packs' : (state.modCategory === 'shaders' ? 'shaders' : 'mods');
+      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center text-xs text-[#8f9bb3]">' +
+        (state.onlyInstalledMods
+          ? ('No installed ' + catName + ' found' + (q ? (' matching "' + esc(q) + '"') : '') + '. Switch to Modrinth to browse &amp; install.')
+          : ('No verified Modrinth ' + catName + ' found' + (q ? (' for "' + esc(q) + '"') : '') + '. CurseForge and local .jar uploads are blocked.')) + '</div>';
+      return;
+    }
+
+    var catTag = state.modCategory === 'resourcepacks' ? '1.21.x Pack' : (state.modCategory === 'shaders' ? 'Iris Shader' : 'Fabric 1.21.11');
+    grid.innerHTML = items.map(function (m) {
+      var fallbackIcon = makeFallbackHeadUrl(m.name || 'M');
+      var iconSrc = m.icon ? esc(m.icon) : fallbackIcon;
+      var actionHtml = m.core
+        ? '<span class="px-3 py-1 rounded-lg bg-[#141b2c] text-[#8f9bb3] text-[11px] font-semibold border border-[#222c41]">Protected</span>'
+        : '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>';
+      return '<div class="pvp-card p-3.5 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200">' +
+        '<div class="flex items-start gap-3">' +
+        '<img src="' + iconSrc + '" data-fallback="' + fallbackIcon + '" alt="" class="w-11 h-11 rounded-xl object-cover bg-[#101624] border border-[#222c41] shrink-0" />' +
+        '<div class="min-w-0 flex-1">' +
+        '<div class="flex items-center justify-between gap-1.5">' +
+        '<div class="text-sm font-bold text-white truncate" title="' + esc(m.name) + '">' + esc(m.name) + '</div>' +
+        (m.core ? '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/15 text-[#ff6b7d] border border-[#e5394f]/35 text-[9px] font-bold shrink-0">CORE</span>' : '') +
+        '</div>' +
+        '<div class="text-[11px] text-[#8f9bb3] mt-0.5 truncate">' + (m.downloads ? ('&#8595; ' + esc(m.downloads) + ' &bull; ') : '') + esc(m.author || 'Modrinth') + ' &bull; ' + catTag + '</div>' +
+        '<p class="text-[11px] text-[#98a6c0] mt-1.5 line-clamp-2 leading-relaxed">' + esc(m.desc || '') + '</p>' +
+        '</div></div>' +
+        '<div class="flex items-center justify-between pt-2.5 border-t border-[#1e273a]"><span class="text-[11px] text-[#2fc96b] font-medium">&#10003; Modrinth Verified</span>' +
+        actionHtml + '</div></div>';
     }).join('');
 
+    bindImageFallbacks(grid);
     grid.querySelectorAll('.toggle-mod-btn').forEach(function (btn) {
       markBound(btn, 'click');
       btn.addEventListener('click', function () {
         var mod = null;
-        for (var i = 0; i < state.mods.length; i++) if (state.mods[i].id === btn.dataset.modId) mod = state.mods[i];
+        for (var i = 0; i < state.mods.length; i++) if (state.mods[i].id === btn.dataset.modId) { mod = state.mods[i]; break; }
         if (!mod) return;
         btn.disabled = true;
         if (mod.installed) {
+          btn.textContent = 'Removing...';
           send('modrinthRemove', { projectId: mod.id, query: state.modQuery, category: state.modCategory }).then(function (list) {
             applyModsList(list);
             showToast('Removed ' + mod.name);
             renderModrinth();
-          }).catch(function (err) { btn.disabled = false; showToast(err.message, true); });
+          }).catch(function (err) { btn.disabled = false; renderModrinth(); showToast(err.message, true); });
         } else {
           btn.textContent = 'Installing...';
-          send('modrinthInstall', { projectId: mod.id, title: mod.name, category: mod.cat }, 300000).then(function (list) {
+          send('modrinthInstall', { projectId: mod.id, title: mod.name, category: mod.cat || state.modCategory }, 300000).then(function (list) {
             applyModsList(list);
             showToast('Installed ' + mod.name + ' from Modrinth');
             renderModrinth();
@@ -1319,22 +1397,32 @@
 
   function applyModsList(list) {
     if (!list) return;
-    state.mods = [].concat(list.core || [], list.extra || [], list.results || []);
-    state.coreFiles = (list.core || []).length;
+    state.modsCore = list.core || [];
+    state.modsExtra = list.extra || [];
+    state.modsResults = list.results || [];
+    state.modsSearchError = list.searchError || '';
+    state.mods = [].concat(state.modsCore, state.modsExtra, state.modsResults);
+    state.coreFiles = state.modsCore.length;
   }
 
   function loadMods() {
     var seq = ++state.modsRequestSeq;
     var query = ($('modSearchInput').value || '').trim();
     state.modQuery = query;
+    state.modsLoading = true;
+    state.modsSearchError = '';
+    renderModrinth();
     send('modsList', { query: query, category: state.modCategory }).then(function (list) {
       if (seq !== state.modsRequestSeq) return;
+      state.modsLoading = false;
       applyModsList(list);
       renderModrinth();
     }).catch(function (err) {
       if (seq !== state.modsRequestSeq) return;
+      state.modsLoading = false;
+      state.modsSearchError = err && err.message ? err.message : 'Modrinth search failed.';
       renderModrinth();
-      showToast(err.message, true);
+      showToast(state.modsSearchError, true);
     });
   }
 
@@ -2409,28 +2497,38 @@
       e.target.value = '';
     });
 
-    // Mods tab
+    // Mods / Explore tab
     bind('modSearchInput', 'input', function () {
+      if (state.onlyInstalledMods) { renderModrinth(); return; }
       clearTimeout(state.modSearchTimer);
-      state.modSearchTimer = setTimeout(loadMods, 450);
+      state.modSearchTimer = setTimeout(loadMods, 400);
     });
     bind('modSearchInput', 'keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(state.modSearchTimer); loadMods(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(state.modSearchTimer);
+        if (state.onlyInstalledMods) renderModrinth(); else loadMods();
+      }
+    });
+    bind('browseModrinthBtn', 'click', function () {
+      state.onlyInstalledMods = false;
+      renderModrinth();
+      loadMods();
     });
     bind('filterInstalledBtn', 'click', function () {
-      state.onlyInstalledMods = !state.onlyInstalledMods;
-      var fb = $('filterInstalledBtn');
-      if (fb) fb.classList.toggle('btn-emerald', state.onlyInstalledMods);
+      state.onlyInstalledMods = true;
       renderModrinth();
-      showToast(state.onlyInstalledMods ? 'Showing installed mods only.' : 'Showing all Modrinth results.');
     });
     document.querySelectorAll('.mod-cat-btn').forEach(function (btn) {
       markBound(btn, 'click');
       btn.addEventListener('click', function () {
         state.modCategory = btn.dataset.cat;
         document.querySelectorAll('.mod-cat-btn').forEach(function (b) {
-          b.className = b === btn ? 'mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer' : 'mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer';
+          b.className = b === btn
+            ? 'mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/65 cursor-pointer transition flex items-center gap-1.5'
+            : 'mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5';
         });
+        state.modsResults = [];
         renderModrinth();
         loadMods();
       });

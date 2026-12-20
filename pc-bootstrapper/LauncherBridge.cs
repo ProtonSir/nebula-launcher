@@ -904,7 +904,7 @@ public sealed class LauncherBridge : IDisposable
         var status = new Progress<string>(s => SendEvent("toast", new { message = s }));
         await _modrinth.InstallAsync(projectId, title, category, status, CancellationToken.None);
         _modCache.Clear();
-        return await ModsListAsync("", "all");
+        return await ModsListAsync("", category);
     }
 
     private static string FormatDownloads(long downloads) => downloads switch
