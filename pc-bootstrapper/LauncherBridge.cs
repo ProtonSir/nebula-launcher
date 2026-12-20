@@ -18,6 +18,7 @@ public sealed class LauncherBridge : IDisposable
     private LauncherConfig _config;
     private CancellationTokenSource? _installCts;
     private CancellationTokenSource? _launchCts;
+    private CancellationTokenSource? _activeModInstallCts;
     private Process? _gameProcess;
     private string _phase = "idle";
     private bool _installing;
@@ -57,7 +58,28 @@ public sealed class LauncherBridge : IDisposable
 
     // ------------------------------------------------------------------ messaging
 
-    private void Send(object payload) => _form.PostJson(JsonSerializer.Serialize(payload));
+    // Always post to the page asynchronously so the WebView2 UI thread and the mouse cursor never block.
+    private void Send(object payload)
+    {
+        string json = JsonSerializer.Serialize(payload);
+        try
+        {
+            if (_form.IsDisposed || !_form.IsHandleCreated)
+                return;
+            _form.BeginInvoke(new Action(() => _form.PostJson(json)));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Send to page failed: " + ex.Message);
+        }
+    }
+
+    private sealed class InlineProgress<T> : IProgress<T>
+    {
+        private readonly Action<T> _handler;
+        public InlineProgress(Action<T> handler) => _handler = handler;
+        public void Report(T value) => _handler(value);
+    }
 
     private void SendEvent(string name, object? data = null) => Send(new { type = "event", name, data });
 
@@ -184,6 +206,9 @@ public sealed class LauncherBridge : IDisposable
 
             case "modrinthInstall":
                 return await ModrinthInstallAsync(GetString(d, "projectId"), GetString(d, "title"), GetString(d, "category"), GetString(d, "query"));
+
+            case "modrinthCancel":
+                return CancelModrinthInstall();
 
             case "modrinthRemove":
                 _modrinth.Remove(GetString(d, "projectId"));
@@ -856,9 +881,21 @@ public sealed class LauncherBridge : IDisposable
                 name = active.Name,
                 points = my.Points,
                 tier = my.Tier,
+                rankTitle = my.Tier,
                 streak = my.Streak,
                 pointsToNext = my.PointsToNext,
                 inTop10 = inTop,
+                modes = my.Modes.Select(m => new
+                {
+                    mode = m.Mode,
+                    tier = m.Tier,
+                    tierName = m.TierName,
+                    points = m.Points,
+                    wins = m.Wins,
+                    losses = m.Losses,
+                    rank = m.Rank,
+                    played = m.Played,
+                }).ToList(),
             },
         };
     }
@@ -885,7 +922,7 @@ public sealed class LauncherBridge : IDisposable
         {
             try
             {
-                hits = await _modrinth.SearchAsync(query, category, CancellationToken.None);
+                hits = await _modrinth.SearchAsync(query, category, CancellationToken.None).ConfigureAwait(false);
                 _modCache[cacheKey] = (DateTime.UtcNow, hits);
             }
             catch (Exception ex)
@@ -948,7 +985,7 @@ public sealed class LauncherBridge : IDisposable
         }
         else
         {
-            details = await _modrinth.GetProjectDetailsAsync(projectId, CancellationToken.None);
+            details = await _modrinth.GetProjectDetailsAsync(projectId, CancellationToken.None).ConfigureAwait(false);
             _modDetailCache[projectId] = (DateTime.UtcNow, details);
         }
 
@@ -986,6 +1023,26 @@ public sealed class LauncherBridge : IDisposable
         };
     }
 
+    private object CancelModrinthInstall()
+    {
+        CancellationTokenSource? cts = _activeModInstallCts;
+        bool cancelled = false;
+        try
+        {
+            if (cts != null && !cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+                cancelled = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Cancel modrinth install: " + ex.Message);
+        }
+        Log.Info("Modrinth install cancel requested. cancelled=" + cancelled);
+        return new { cancelled };
+    }
+
     private async Task<object> ModrinthInstallAsync(string projectId, string title, string category, string query)
     {
         if (string.IsNullOrWhiteSpace(projectId))
@@ -994,32 +1051,75 @@ public sealed class LauncherBridge : IDisposable
         if (!IsPackInstalled(managed))
             throw new InvalidOperationException("Install the modpack first.");
         if (CoreModrinthProjectIds(managed).Contains(projectId))
-            return await ModsListAsync(query, category);
+            return await ModsListAsync(query, category).ConfigureAwait(false);
 
         string safeTitle = string.IsNullOrWhiteSpace(title) ? projectId : title;
-        SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Checking Modrinth versions...", pct = 12 });
-        var status = new Progress<string>(s => SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = s, pct = 28 }));
+
+        using var cts = new CancellationTokenSource();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref _activeModInstallCts, cts);
+        previous?.Dispose();
+        CancellationToken ct = cts.Token;
+
+        // Throttle modInstallProgress to at most once every 250 ms. Start and final events go out at once.
+        object gate = new();
+        long lastSentTick = 0;
+        bool anySent = false;
+        void Emit(string step, int pct, bool done = false, bool error = false, bool cancelled = false, bool force = false)
+        {
+            bool sendNow;
+            lock (gate)
+            {
+                long now = Environment.TickCount64;
+                if (force || done || !anySent || now - lastSentTick >= 250)
+                {
+                    sendNow = true;
+                    anySent = true;
+                    lastSentTick = now;
+                }
+                else
+                {
+                    sendNow = false;
+                }
+            }
+            if (sendNow)
+                SendEvent("modInstallProgress", new { projectId, title = safeTitle, step, pct, done, error, cancelled });
+        }
+
+        Emit("Checking Modrinth versions...", 12, force: true);
+        var status = new InlineProgress<string>(s => Emit(s, 28));
         int lastPct = 28;
-        var dlProgress = new Progress<double>(ratio =>
+        var dlProgress = new InlineProgress<double>(ratio =>
         {
             int pct = Math.Clamp(30 + (int)Math.Round(ratio * 65.0), 30, 95);
             if (pct != lastPct)
             {
                 lastPct = pct;
-                SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Downloading " + safeTitle + " (" + pct + "%)", pct });
+                Emit("Downloading " + safeTitle + " (" + pct + "%)", pct);
             }
         });
         try
         {
-            await _modrinth.InstallAsync(projectId, title, category, status, CancellationToken.None, dlProgress);
-            SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Installed!", pct = 100, done = true });
+            // All HTTP and file I/O runs on a background thread so the window and mouse never stall.
+            await Task.Run(() => _modrinth.InstallAsync(projectId, title, category, status, ct, dlProgress)).ConfigureAwait(false);
+            Emit("Installed!", 100, done: true, force: true);
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Info("Modrinth install cancelled by the user: " + safeTitle);
+            Emit("Cancelled", 0, done: true, cancelled: true, force: true);
+            return await ModsListAsync(query, category).ConfigureAwait(false);
         }
         catch
         {
-            SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Failed", pct = 0, done = true, error = true });
+            Emit("Failed", 0, done: true, error: true, force: true);
             throw;
         }
-        return await ModsListAsync(query, category);
+        finally
+        {
+            if (ReferenceEquals(_activeModInstallCts, cts))
+                _activeModInstallCts = null;
+        }
+        return await ModsListAsync(query, category).ConfigureAwait(false);
     }
 
     private static string FormatDownloads(long downloads) => downloads switch
@@ -1280,6 +1380,7 @@ public sealed class LauncherBridge : IDisposable
     {
         try { _installCts?.Cancel(); } catch { }
         try { _launchCts?.Cancel(); } catch { }
+        try { _activeModInstallCts?.Cancel(); } catch { }
         _google.Dispose();
         Log.Info("Bridge disposed.");
     }

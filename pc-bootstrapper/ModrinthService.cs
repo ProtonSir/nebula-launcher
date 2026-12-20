@@ -96,9 +96,9 @@ public sealed class ModrinthService
         using var cts = Net.WithTimeout(TimeSpan.FromSeconds(20), ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("User-Agent", "PvPPracticeLauncher/2.0 (pvp-practice.pages.dev)");
-        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token);
+        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        string json = await response.Content.ReadAsStringAsync(cts.Token);
+        string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
 
         var results = new List<ModrinthHit>();
         using JsonDocument doc = JsonDocument.Parse(json);
@@ -139,9 +139,9 @@ public sealed class ModrinthService
         using var cts = Net.WithTimeout(TimeSpan.FromSeconds(20), ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("User-Agent", "PvPPracticeLauncher/2.0 (pvp-practice.pages.dev)");
-        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token);
+        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        string json = await response.Content.ReadAsStringAsync(cts.Token);
+        string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
 
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
@@ -238,7 +238,7 @@ public sealed class ModrinthService
             string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version?loaders=" +
                          Uri.EscapeDataString("[\"" + Loader + "\"]") + "&game_versions=" +
                          Uri.EscapeDataString("[\"" + GameVersion + "\"]");
-            List<JsonElement> list = await FetchVersionsAsync(url, ct);
+            List<JsonElement> list = await FetchVersionsAsync(url, ct).ConfigureAwait(false);
             if (list.Count > 0)
             {
                 version = list[0];
@@ -249,7 +249,7 @@ public sealed class ModrinthService
         {
             // Resource packs have no loader tag. Pick the newest version for any 1.21.x, else the latest .zip.
             string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version";
-            List<JsonElement> list = await FetchVersionsAsync(url, ct);
+            List<JsonElement> list = await FetchVersionsAsync(url, ct).ConfigureAwait(false);
             JsonElement? fallback = null;
             foreach (JsonElement v in list)
             {
@@ -274,12 +274,12 @@ public sealed class ModrinthService
             // Iris shaders: try the iris loader first, then fall back to any version file.
             string irisUrl = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version?loaders=" +
                              Uri.EscapeDataString("[\"iris\"]");
-            List<JsonElement> list = await FetchVersionsAsync(irisUrl, ct);
+            List<JsonElement> list = await FetchVersionsAsync(irisUrl, ct).ConfigureAwait(false);
             JsonElement? chosen = PickNewestZip(list);
             if (!chosen.HasValue)
             {
                 string anyUrl = ApiBase + "/project/" + Uri.EscapeDataString(projectId) + "/version";
-                list = await FetchVersionsAsync(anyUrl, ct);
+                list = await FetchVersionsAsync(anyUrl, ct).ConfigureAwait(false);
                 chosen = PickNewestZip(list);
             }
             if (chosen.HasValue)
@@ -351,7 +351,17 @@ public sealed class ModrinthService
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
         status?.Report("Downloading " + fileName + "...");
-        await Downloader.DownloadAsync(_http, fileUrl, target, hashes, downloadProgress, ct);
+        try
+        {
+            await Downloader.DownloadAsync(_http, fileUrl, target, hashes, downloadProgress, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by the user: remove the partial download and any half-written target file.
+            DeleteFileQuietly(target);
+            DeleteFileQuietly(target + ".part");
+            throw;
+        }
 
         if (string.IsNullOrWhiteSpace(title))
             title = Path.GetFileNameWithoutExtension(fileName);
@@ -380,9 +390,9 @@ public sealed class ModrinthService
         using var cts = Net.WithTimeout(TimeSpan.FromSeconds(25), ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("User-Agent", "PvPPracticeLauncher/2.0 (pvp-practice.pages.dev)");
-        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token);
+        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        string json = await response.Content.ReadAsStringAsync(cts.Token);
+        string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
         var list = new List<JsonElement>();
         using JsonDocument doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
@@ -444,6 +454,19 @@ public sealed class ModrinthService
         all.Remove(record);
         ExtraModsStore.Save(all);
         Log.Info("Modrinth remove: " + record.Title);
+    }
+
+    private static void DeleteFileQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not delete partial Modrinth file: " + ex.Message);
+        }
     }
 
     private static string GetString(JsonElement e, string name) =>

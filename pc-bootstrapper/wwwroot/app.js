@@ -47,6 +47,7 @@
     modsLoading: false,
     modsSearchError: '',
     modBusy: {},
+    modCancelRequested: {},
     activeModDetail: null,
     modDetailSeq: 0,
     looksSkinPreviewUrl: '',
@@ -1313,21 +1314,69 @@
     }
   }
 
+  var MCTIER_MODES = [
+    ['sword', 'Sword'], ['axe', 'Axe'], ['mace', 'Mace'], ['crystal', 'Crystal'],
+    ['cpvp', 'CPvP'], ['uhc', 'UHC'], ['pot', 'Pot'], ['nethop', 'NethOP'],
+    ['smp', 'SMP'], ['cart', 'Cart'], ['spear', 'Spear'], ['rocket', 'Rocket'],
+    ['elytra', 'Elytra'], ['diasmp', 'Dia SMP']
+  ];
+  var MCTIER_NAMES = ['LT5', 'HT5', 'LT4', 'HT4', 'LT3', 'HT3', 'LT2', 'HT2', 'LT1', 'HT1'];
+  function mctierIndex(t) {
+    if (typeof t === 'number') return Math.max(0, Math.min(9, t));
+    var i = MCTIER_NAMES.indexOf(String(t || '').toUpperCase());
+    return i < 0 ? 0 : i;
+  }
+  function mctierBadgeClass(t) {
+    var i = mctierIndex(t);
+    if (i >= 8) return 'bg-[#f5b942]/20 text-[#f5b942]';
+    if (i >= 6) return 'bg-[#e5394f]/20 text-[#ff6b7d]';
+    if (i >= 4) return 'bg-purple-500/20 text-purple-300';
+    if (i >= 2) return 'bg-sky-500/20 text-sky-300';
+    return 'bg-[#2fc96b]/15 text-[#8f9bb3]';
+  }
+
+  function renderProfileModeRanks(my) {
+    var box = $('profModeRanks');
+    if (!box) return;
+    if (!my) {
+      box.innerHTML = '<div class="col-span-full p-3 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-[#8f9bb3]">No cached rank found for this player yet. Sign in on pvp-practice.pages.dev and play a ranked match to get a rank.</div>';
+      return;
+    }
+    var byMode = {};
+    (Array.isArray(my.modes) ? my.modes : []).forEach(function (m) { if (m && m.mode) byMode[m.mode] = m; });
+    var anyPlayed = false;
+    var cards = MCTIER_MODES.map(function (pair) {
+      var m = byMode[pair[0]];
+      var played = !!(m && (m.played || m.points > 0 || (m.wins || 0) + (m.losses || 0) > 0));
+      if (played) anyPlayed = true;
+      var badge = played
+        ? '<span class="px-1.5 py-0.5 rounded ' + mctierBadgeClass(m.tierName != null ? m.tierName : m.tier) + ' text-[11px] font-bold">' + esc(m.tierName || 'LT5') + '</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[#8f9bb3] text-[11px] font-bold" title="Not played yet">&mdash;</span>';
+      return '<div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">' + esc(pair[1]) + '</span>' + badge + '</div>';
+    }).join('');
+    box.innerHTML = (anyPlayed ? '' : '<div class="col-span-full p-3 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-[#8f9bb3]">No MCTiers mode ranks cached for ' + esc(my.name || 'this player') + ' yet. Play a ranked match to get a tier.</div>') + cards;
+  }
+
   function renderProfile(acc) {
     $('profName').textContent = acc.name;
     $('profAvatar').textContent = acc.name.charAt(0).toUpperCase();
     var data = state.lbCache[state.lbFilter];
     var my = data && data.my ? data.my : null;
+    var rankTitleEl = $('profRankTitle');
+    if (rankTitleEl) rankTitleEl.textContent = my ? (my.rankTitle || my.tier || 'Unranked') : 'Unranked';
     var stats = document.querySelectorAll('#rightPanelProfile .grid.grid-cols-3 .font-display');
     if (stats.length >= 3) {
       stats[0].textContent = my && my.rank > 0 ? '#' + fmtNum(my.rank) : '-';
       stats[1].textContent = my ? fmtNum(my.points) : '-';
       stats[2].textContent = my ? ('\uD83D\uDD25 ' + (my.streak || 0)) : '-';
     }
+    renderProfileModeRanks(my);
   }
 
   function renderFriends() {
     var box = $('friendsContent');
+    var friendsCountSpan = $('friendsCountSpan');
+    if (friendsCountSpan) friendsCountSpan.textContent = state.friends.length;
     $('reqCountSpan').textContent = state.friendRequests.length;
     var badge = $('friendsBadge');
     badge.textContent = state.friendRequests.length;
@@ -1429,6 +1478,17 @@
     if (pctEl) pctEl.textContent = pct + '%';
   }
 
+  // Progress ticks only touch the banner bar, percent and step text. The grid is never re-rendered here.
+  function updateModInstallProgressDom(data) {
+    var stepEl = $('modInstallBannerStep');
+    var barEl = $('modInstallBannerBar');
+    var pctEl = $('modInstallBannerPct');
+    if (stepEl) stepEl.textContent = data.step || 'Downloading...';
+    var pct = Math.max(0, Math.min(100, Math.round(data.pct || 0)));
+    if (barEl) barEl.style.width = pct + '%';
+    if (pctEl) pctEl.textContent = pct + '%';
+  }
+
   function updateModDetailProgress() {
     var wrap = $('modDetailProgressWrap');
     var d = state.activeModDetail;
@@ -1505,8 +1565,17 @@
         showToast((err && err.message) || 'Remove failed.', true);
       });
     } else {
+      state.modCancelRequested[pid] = false;
       send('modrinthInstall', { projectId: pid, title: mod.name || mod.title, category: mod.cat || state.modCategory, query: state.modQuery }, 300000).then(function (list) {
+        var wasCancelled = !!state.modCancelRequested[pid];
+        delete state.modCancelRequested[pid];
         delete state.modBusy[pid];
+        if (wasCancelled) {
+          renderModInstallBanner();
+          renderModrinth();
+          updateModDetailAction();
+          return;
+        }
         applyModsList(list);
         if (state.activeModDetail && (state.activeModDetail.projectId === pid || state.activeModDetail.id === pid)) {
           state.activeModDetail.installed = true;
@@ -1516,11 +1585,13 @@
         renderModrinth();
         updateModDetailAction();
       }).catch(function (err) {
+        var wasCancelled = !!state.modCancelRequested[pid];
+        delete state.modCancelRequested[pid];
         delete state.modBusy[pid];
         renderModInstallBanner();
         renderModrinth();
         updateModDetailAction();
-        showToast((err && err.message) || 'Install failed.', true);
+        if (!wasCancelled) showToast((err && err.message) || 'Install failed.', true);
       });
     }
   }
@@ -2610,6 +2681,8 @@
         if (data.projectId) {
           if (data.done) {
             delete state.modBusy[data.projectId];
+            renderModInstallBanner();
+            updateModDetailAction();
           } else {
             state.modBusy[data.projectId] = {
               mode: 'installing',
@@ -2617,10 +2690,9 @@
               step: data.step || 'Downloading...',
               pct: data.pct || 0
             };
+            updateModInstallProgressDom(data);
+            updateModDetailProgress();
           }
-          renderModInstallBanner();
-          if (state.activeTab === 'explore') renderModrinth();
-          updateModDetailAction();
         }
         break;
       case 'repairProgress':
@@ -2967,6 +3039,20 @@
     });
 
     // Mods / Explore tab
+    bind('modInstallCancelBtn', 'click', function () {
+      var busy = state.modBusy || {};
+      Object.keys(busy).forEach(function (pid) {
+        if (busy[pid] && busy[pid].mode === 'installing') {
+          state.modCancelRequested[pid] = true;
+          delete state.modBusy[pid];
+        }
+      });
+      renderModInstallBanner();
+      renderModrinth();
+      updateModDetailAction();
+      showToast('Download cancelled.');
+      send('modrinthCancel').catch(function () { });
+    });
     bind('modSearchInput', 'input', function () {
       if (state.onlyInstalledMods) { renderModrinth(); return; }
       clearTimeout(state.modSearchTimer);

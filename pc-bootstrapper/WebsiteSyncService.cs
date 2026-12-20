@@ -24,6 +24,18 @@ public sealed class LeaderboardData
     public bool FromCache { get; set; }
 }
 
+public sealed class ModeRank
+{
+    public string Mode { get; set; } = "";
+    public int Tier { get; set; }
+    public string TierName { get; set; } = "";
+    public int Points { get; set; }
+    public int Wins { get; set; }
+    public int Losses { get; set; }
+    public int Rank { get; set; }
+    public bool Played { get; set; }
+}
+
 public sealed class PlayerStanding
 {
     public string Name { get; set; } = "";
@@ -32,6 +44,7 @@ public sealed class PlayerStanding
     public string Tier { get; set; } = "";
     public int Streak { get; set; }
     public int PointsToNext { get; set; }
+    public List<ModeRank> Modes { get; set; } = new();
 }
 
 public sealed class FriendEntry
@@ -204,6 +217,31 @@ public sealed class WebsiteSyncService
                     Streak = GetInt(e, "currentStreak"),
                     PointsToNext = GetInt(e, "pointsToNextRank"),
                 };
+                // Per-mode MCTiers ranks come from the same cached player JSON (no extra requests).
+                if (e.TryGetProperty("modes", out JsonElement modes) && modes.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (JsonProperty prop in modes.EnumerateObject())
+                    {
+                        JsonElement m = prop.Value;
+                        if (m.ValueKind != JsonValueKind.Object)
+                            continue;
+                        int pts = GetInt(m, "points");
+                        int wins = GetInt(m, "wins");
+                        int losses = GetInt(m, "losses");
+                        string modeId = GetString(m, "mode");
+                        standing.Modes.Add(new ModeRank
+                        {
+                            Mode = string.IsNullOrWhiteSpace(modeId) ? prop.Name : modeId,
+                            Tier = GetInt(m, "tier"),
+                            TierName = GetString(m, "tierName"),
+                            Points = pts,
+                            Wins = wins,
+                            Losses = losses,
+                            Rank = GetInt(m, "rank"),
+                            Played = pts > 0 || wins + losses > 0,
+                        });
+                    }
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
