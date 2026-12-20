@@ -14,6 +14,14 @@ public sealed class ModrinthHit
     public string IconUrl { get; set; } = "";
 }
 
+public sealed class ModrinthSearchPage
+{
+    public List<ModrinthHit> Hits { get; set; } = new();
+    public int TotalHits { get; set; }
+    public int Offset { get; set; }
+    public bool HasMore { get; set; }
+}
+
 public sealed class ModrinthGalleryItem
 {
     public string Url { get; set; } = "";
@@ -82,7 +90,15 @@ public sealed class ModrinthService
 
     public async Task<List<ModrinthHit>> SearchAsync(string query, string category, CancellationToken ct)
     {
+        ModrinthSearchPage page = await SearchPageAsync(query, category, 0, 24, ct).ConfigureAwait(false);
+        return page.Hits;
+    }
+
+    public async Task<ModrinthSearchPage> SearchPageAsync(string query, string category, int offset, int limit, CancellationToken ct)
+    {
         category = NormalizeCategory(category);
+        offset = Math.Max(0, offset);
+        limit = Math.Clamp(limit, 1, 50);
         string mcVersion = GetTargetGameVersion();
         var facets = new List<string>();
         if (category == "mods")
@@ -104,7 +120,8 @@ public sealed class ModrinthService
         }
 
         string url = ApiBase + "/search?query=" + Uri.EscapeDataString(query ?? "") +
-                     "&limit=24&index=downloads&facets=" + Uri.EscapeDataString("[" + string.Join(",", facets) + "]");
+                     "&limit=" + limit + "&offset=" + offset + "&index=downloads&facets=" +
+                     Uri.EscapeDataString("[" + string.Join(",", facets) + "]");
 
         using var cts = Net.WithTimeout(TimeSpan.FromSeconds(20), ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -114,33 +131,43 @@ public sealed class ModrinthService
         string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
 
         var results = new List<ModrinthHit>();
+        int totalHits = 0;
         using JsonDocument doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("hits", out JsonElement hits))
-            return results;
-        foreach (JsonElement hit in hits.EnumerateArray())
+        if (doc.RootElement.TryGetProperty("total_hits", out JsonElement th) && th.TryGetInt32(out int thVal))
+            totalHits = thVal;
+        if (doc.RootElement.TryGetProperty("hits", out JsonElement hits))
         {
-            // Modrinth /v2/search returns "author" as a string, not an "authors" array.
-            string author = GetString(hit, "author");
-            if (string.IsNullOrWhiteSpace(author) && hit.TryGetProperty("authors", out JsonElement authors) && authors.ValueKind == JsonValueKind.Array && authors.GetArrayLength() > 0)
+            foreach (JsonElement hit in hits.EnumerateArray())
             {
-                JsonElement first = authors[0];
-                author = first.ValueKind == JsonValueKind.String
-                    ? first.GetString() ?? ""
-                    : first.TryGetProperty("username", out JsonElement u) ? u.GetString() ?? "" : "";
+                // Modrinth /v2/search returns "author" as a string, not an "authors" array.
+                string author = GetString(hit, "author");
+                if (string.IsNullOrWhiteSpace(author) && hit.TryGetProperty("authors", out JsonElement authors) && authors.ValueKind == JsonValueKind.Array && authors.GetArrayLength() > 0)
+                {
+                    JsonElement first = authors[0];
+                    author = first.ValueKind == JsonValueKind.String
+                        ? first.GetString() ?? ""
+                        : first.TryGetProperty("username", out JsonElement u) ? u.GetString() ?? "" : "";
+                }
+                results.Add(new ModrinthHit
+                {
+                    ProjectId = GetString(hit, "project_id"),
+                    Slug = GetString(hit, "slug"),
+                    Title = GetString(hit, "title"),
+                    Author = author,
+                    Description = GetString(hit, "description"),
+                    Category = category,
+                    Downloads = hit.TryGetProperty("downloads", out JsonElement d) && d.TryGetInt64(out long dl) ? dl : 0,
+                    IconUrl = GetString(hit, "icon_url"),
+                });
             }
-            results.Add(new ModrinthHit
-            {
-                ProjectId = GetString(hit, "project_id"),
-                Slug = GetString(hit, "slug"),
-                Title = GetString(hit, "title"),
-                Author = author,
-                Description = GetString(hit, "description"),
-                Category = category,
-                Downloads = hit.TryGetProperty("downloads", out JsonElement d) && d.TryGetInt64(out long dl) ? dl : 0,
-                IconUrl = GetString(hit, "icon_url"),
-            });
         }
-        return results;
+        return new ModrinthSearchPage
+        {
+            Hits = results,
+            TotalHits = totalHits,
+            Offset = offset,
+            HasMore = offset + results.Count < totalHits && results.Count > 0,
+        };
     }
 
     public async Task<ModrinthProjectDetails> GetProjectDetailsAsync(string projectId, CancellationToken ct)

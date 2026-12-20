@@ -13,7 +13,7 @@ public sealed class LauncherBridge : IDisposable
     private readonly WebsiteSyncService _site = new();
     private readonly ModrinthService _modrinth;
     private readonly GoogleLinkService _google = new();
-    private readonly Dictionary<string, (DateTime At, List<ModrinthHit> Hits)> _modCache = new();
+    private readonly Dictionary<string, (DateTime At, ModrinthSearchPage Page)> _modCache = new();
     private readonly Dictionary<string, (DateTime At, ModrinthProjectDetails Details)> _modDetailCache = new();
     private LauncherConfig _config;
     private CancellationTokenSource? _installCts;
@@ -199,7 +199,7 @@ public sealed class LauncherBridge : IDisposable
                 return await BuildFriendsAsync();
 
             case "modsList":
-                return await ModsListAsync(GetString(d, "query"), GetString(d, "category"));
+                return await ModsListAsync(GetString(d, "query"), GetString(d, "category"), GetInt(d, "offset", 0), GetInt(d, "limit", 24));
 
             case "modrinthDetails":
                 return await ModrinthDetailsAsync(GetString(d, "projectId"));
@@ -963,28 +963,30 @@ public sealed class LauncherBridge : IDisposable
 
     // ------------------------------------------------------------------ mods
 
-    private async Task<object> ModsListAsync(string query, string category)
+    private async Task<object> ModsListAsync(string query, string category, int offset = 0, int limit = 24)
     {
         category = category is "mods" or "resourcepacks" or "shaders" ? category : "mods";
         query = (query ?? "").Trim();
+        offset = Math.Max(0, offset);
+        limit = Math.Clamp(limit, 1, 50);
         ManagedState managed = ManagedFilesStore.Load();
         List<ExtraModRecord> extra = ExtraModsStore.Load();
         var extraIds = new HashSet<string>(extra.Select(e => e.ProjectId), StringComparer.OrdinalIgnoreCase);
         var coreIds = CoreModrinthProjectIds(managed);
 
-        List<ModrinthHit>? hits = null;
+        ModrinthSearchPage? page = null;
         string searchError = "";
-        string cacheKey = (query + "|" + category).ToLowerInvariant();
+        string cacheKey = (query + "|" + category + "|" + offset + "|" + limit).ToLowerInvariant();
         if (_modCache.TryGetValue(cacheKey, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(5))
         {
-            hits = hit.Hits;
+            page = hit.Page;
         }
         else
         {
             try
             {
-                hits = await _modrinth.SearchAsync(query, category, CancellationToken.None).ConfigureAwait(false);
-                _modCache[cacheKey] = (DateTime.UtcNow, hits);
+                page = await _modrinth.SearchPageAsync(query, category, offset, limit, CancellationToken.None).ConfigureAwait(false);
+                _modCache[cacheKey] = (DateTime.UtcNow, page);
             }
             catch (Exception ex)
             {
@@ -993,7 +995,7 @@ public sealed class LauncherBridge : IDisposable
             }
         }
 
-        var results = (hits ?? new List<ModrinthHit>()).Select(h =>
+        var results = (page?.Hits ?? new List<ModrinthHit>()).Select(h =>
         {
             bool isCore = coreIds.Contains(h.ProjectId);
             bool isInstalled = isCore || extraIds.Contains(h.ProjectId);
@@ -1014,7 +1016,8 @@ public sealed class LauncherBridge : IDisposable
         }).ToList();
 
         // Batch-fetch Modrinth icons for all installed core + extra mods in one cached API call.
-        await _modrinth.FetchIconsBatchAsync(coreIds.Concat(extraIds), CancellationToken.None).ConfigureAwait(false);
+        if (offset == 0)
+            await _modrinth.FetchIconsBatchAsync(coreIds.Concat(extraIds), CancellationToken.None).ConfigureAwait(false);
 
         return new
         {
@@ -1033,6 +1036,9 @@ public sealed class LauncherBridge : IDisposable
                 icon = _modrinth.GetCachedIcon(e.ProjectId),
             }).ToList(),
             results,
+            totalHits = page?.TotalHits ?? results.Count,
+            offset,
+            hasMore = page?.HasMore ?? false,
             searchError,
         };
     }

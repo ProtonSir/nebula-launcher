@@ -872,6 +872,7 @@
         </div>
 
         <div id="modrinthGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5"></div>
+        <div id="modrinthScrollFooter" class="py-5 pb-16 text-center text-xs text-[#8f9bb3] hidden"></div>
 
         <!-- FastClient-style floating bottom category dock (Modrinth verified categories only) -->
         <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
@@ -928,11 +929,12 @@
 
             <div id="looksSkinsPanel" class="flex-1 min-h-0 flex flex-col p-3.5 gap-2.5">
               <div id="skinSearchBarRow" class="flex gap-2 shrink-0">
-                <input id="skinSearchInput" type="text" placeholder="Search Any Minecraft Skin (Username)..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
+                <input id="skinSearchInput" type="text" placeholder="Search by name, tag (e.g. indian, pvp) or MC username..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
                 <button id="skinSearchBtn" class="px-3.5 py-1.5 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
               </div>
               <div id="skinStyleChips" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 shrink-0">
                 <button type="button" data-skin-style="All" class="looks-style-chip active">All</button>
+                <button type="button" data-skin-style="Indian" class="looks-style-chip">Indian</button>
                 <button type="button" data-skin-style="PvP Legend" class="looks-style-chip">PvP Legend</button>
                 <button type="button" data-skin-style="MCTiers" class="looks-style-chip">MCTiers</button>
                 <button type="button" data-skin-style="PvP" class="looks-style-chip">PvP</button>
@@ -948,7 +950,7 @@
 
             <div id="looksCapesPanel" class="hidden flex-1 min-h-0 flex flex-col p-3.5 gap-2.5">
               <div id="capeSearchBarRow" class="flex gap-2 shrink-0">
-                <input id="capeSearchInput" type="text" placeholder="Search Capes by Username (Minecraft, OptiFine, LabyMod)..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
+                <input id="capeSearchInput" type="text" placeholder="Search capes by name (e.g. minecon, cherry) or MC username..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
                 <button id="capeSearchBtn" class="px-3.5 py-1.5 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
               </div>
               <div id="capeSearchResult" class="hidden shrink-0"></div>
