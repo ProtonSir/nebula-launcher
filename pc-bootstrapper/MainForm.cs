@@ -21,6 +21,7 @@ public sealed class MainForm : Form
     {
         _options = options;
         Text = "PvP Practice";
+        FormBorderStyle = FormBorderStyle.None;
         BackColor = Color.FromArgb(7, 10, 18);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -48,6 +49,21 @@ public sealed class MainForm : Form
         {
             _bridge?.Dispose();
         };
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            const int WS_THICKFRAME = 0x00040000;
+            const int WS_MINIMIZEBOX = 0x00020000;
+            const int WS_MAXIMIZEBOX = 0x00010000;
+            var cp = base.CreateParams;
+            // Borderless (no WS_CAPTION) eliminates the windowed-mode ghost top strip and phantom
+            // native hover buttons, while keeping Windows 11 Snap, rounded corners, and 8-edge resize.
+            cp.Style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+            return cp;
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)

@@ -61,78 +61,98 @@
       stroke-width: 2.25;
     }
 
-    /* Game-Launcher Tactile Depth, Rounded Corners & Luminous Inner Bevel (works even with OS shadows OFF) */
+    /* AAA Frosted Glass Surfaces & Tactile Specular Bevel (lightweight, i3-friendly) */
     .pvp-card {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(0, 0, 0, 0.14) 100%), var(--bg-card);
-      border: 1px solid color-mix(in srgb, var(--border) 82%, rgba(255, 255, 255, 0.14));
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(11, 15, 25, 0.72) 100%), var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 20px;
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-      transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.3s ease;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      transition: background-color 0.4s ease, border-color 0.35s ease, box-shadow 0.3s ease;
     }
     .pvp-surface {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
+      background: rgba(16, 22, 36, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 12px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      transition: background-color 0.4s ease, border-color 0.4s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      transition: background-color 0.35s ease, border-color 0.35s ease;
     }
     #heroStage {
       border-radius: 20px;
-      border: 1px solid color-mix(in srgb, var(--border) 78%, rgba(255, 255, 255, 0.16));
-      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    /* True High-Contrast Liquid Glass Dropdown (blocks background text bleed) */
+    .glass-dropdown {
+      background: rgba(11, 15, 25, 0.90) !important;
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.80), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
     /* Preserve exact 3-tier dark contrast (#0b0f19 < #0e1320 < #101624) while gently tinting each tier */
     body.ui-adaptive-tint header {
-      background-color: color-mix(in srgb, rgb(var(--ambient-1)) 5%, rgba(9, 12, 21, 0.86)) !important;
-      border-color: var(--border) !important;
+      background-color: color-mix(in srgb, rgb(var(--ambient-1)) 5%, rgba(9, 12, 21, 0.88)) !important;
+      border-color: rgba(255, 255, 255, 0.09) !important;
     }
     body.ui-adaptive-tint .bg-\[\#0b0f19\] { background-color: var(--bg-card) !important; }
     body.ui-adaptive-tint .bg-\[\#0e1320\] { background-color: var(--bg-head) !important; }
     body.ui-adaptive-tint .bg-\[\#101624\] { background-color: var(--bg-elev) !important; }
     body.ui-adaptive-tint .border-\[\#222c41\] { border-color: var(--border) !important; }
     .btn-crimson {
-      background: linear-gradient(180deg, #e5394f 0%, #b8243a 100%);
-      border: 1px solid rgba(229, 57, 79, 0.65);
+      background: linear-gradient(180deg, #ee4359 0%, #bf2239 100%);
+      border: 1px solid rgba(255, 130, 148, 0.32);
       color: #ffffff;
-      box-shadow: 0 4px 18px rgba(229, 57, 79, 0.28);
+      box-shadow: 0 6px 20px rgba(229, 57, 79, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.24);
       transition: all 0.18s ease;
     }
     .btn-crimson:hover {
-      filter: brightness(1.08);
-      box-shadow: 0 6px 24px rgba(229, 57, 79, 0.42);
+      filter: brightness(1.07);
+      box-shadow: 0 8px 26px rgba(229, 57, 79, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.30);
     }
     .btn-emerald {
       background: rgba(47, 201, 107, 0.12);
-      border: 1px solid rgba(47, 201, 107, 0.35);
+      border: 1px solid rgba(47, 201, 107, 0.32);
       color: #d8fbe6;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       transition: all 0.18s ease;
     }
     .btn-emerald:hover {
       background: rgba(47, 201, 107, 0.2);
     }
     .btn-ghost-pvp {
-      background: #101624;
-      border: 1px solid #222c41;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.10);
       color: #eef2f8;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       transition: all 0.18s ease;
     }
     .btn-ghost-pvp:hover {
-      background: #161f33;
-      border-color: #32415f;
+      background: rgba(255, 255, 255, 0.10);
+      border-color: rgba(255, 255, 255, 0.18);
     }
 
-    /* Top Nav Tab Active State (matches website inset crimson underline) */
+    /* Top Nav Tab — Clean Gradient Underline (Zero Box Outline) */
     .top-tab {
+      position: relative;
       color: #8f9bb3;
-      border-radius: 8px;
-      transition: all 0.18s ease;
+      border-radius: 9px;
+      transition: color 0.18s ease, background-color 0.18s ease;
     }
-    .top-tab:hover { color: #ffffff; background: rgba(255,255,255,0.04); }
+    .top-tab:hover { color: #ffffff; background: rgba(255, 255, 255, 0.05); }
     .top-tab.active {
-      background: #141b2c;
+      background: rgba(255, 255, 255, 0.07);
       color: #ffffff;
-      box-shadow: inset 0 -2px 0 0 #e5394f;
+    }
+    .top-tab.active::after {
+      content: '';
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      bottom: 2px;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(229, 57, 79, 0.3), #e5394f 50%, rgba(229, 57, 79, 0.3));
+      box-shadow: 0 0 10px rgba(229, 57, 79, 0.65);
     }
 
     /* Character subtle realistic rim shadow & hover glow */
@@ -348,30 +368,117 @@
       #accountsGrid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
     }
 
-    /* Smooth 0.5s Blur-Dissolve Transition for Right Panel (Synced with Hero) */
+    /* Smooth 0.5s GPU Blur-Dissolve Transition (Tabs, Right Panel, Looks Sub-Panels) */
     @keyframes panelBlurIn {
       0% { opacity: 0; transform: translateY(8px); filter: blur(5px); }
       100% { opacity: 1; transform: translateY(0); filter: blur(0px); }
     }
-    .right-panel-anim {
+    .right-panel-anim, .tab-blur-in {
       animation: panelBlurIn 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
       will-change: opacity, transform, filter;
     }
 
-    /* Integrated Custom Window Controls (FastClient Style) */
-    .win-ctrl-btn {
-      width: 34px;
-      height: 32px;
+    /* Looks 2-Level Hierarchy: Underline Skins/Capes vs Frosted Segmented Saved/Discover */
+    .looks-underline-tab {
+      position: relative;
+      padding: 6px 4px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #8f9bb3;
+      cursor: pointer;
+      transition: color 0.18s ease;
+    }
+    .looks-underline-tab:hover { color: #eef2f8; }
+    .looks-underline-tab.active { color: #ffffff; font-weight: 700; }
+    .looks-underline-tab.active::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: -1px;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #e5394f, #ff7b8b);
+      box-shadow: 0 0 10px rgba(229, 57, 79, 0.55);
+    }
+    .looks-seg-wrap {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 2px;
+    }
+    .looks-seg-btn {
+      padding: 5px 12px;
       border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8f9bb3;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .looks-seg-btn:hover { color: #ffffff; }
+    .looks-seg-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    .looks-style-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8f9bb3;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .looks-style-chip:hover { color: #ffffff; background: rgba(255, 255, 255, 0.09); }
+    .looks-style-chip.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .looks-anim-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8f9bb3;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .looks-anim-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.09); }
+    .looks-anim-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+
+    /* Integrated Custom Window Controls (FastClient Style — Crisp Proportions) */
+    .win-ctrl-btn {
+      width: 40px;
+      height: 36px;
+      border-radius: 9px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: #8f9bb3;
+      color: #9ba7be;
       transition: background-color 0.15s ease, color 0.15s ease;
       cursor: pointer;
     }
     .win-ctrl-btn:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.10);
       color: #ffffff;
     }
     .win-ctrl-btn.win-close:hover {
@@ -434,8 +541,8 @@
             <i id="topAccChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-[#8f9bb3] transition-transform duration-200"></i>
           </button>
 
-          <!-- Themed 2-View Account Dropdown Menu -->
-          <div id="accountDropdownMenu" class="hidden absolute right-0 mt-2 w-68 rounded-2xl bg-[#0b0f19] border border-[#222c41] shadow-2xl shadow-black/70 overflow-hidden z-50 transition-all duration-200" style="width: 272px;">
+          <!-- Themed 2-View Account Dropdown Menu (High-Contrast Liquid Glass) -->
+          <div id="accountDropdownMenu" class="hidden absolute right-0 mt-2 w-68 rounded-2xl glass-dropdown overflow-hidden z-50 transition-all duration-200" style="width: 276px;">
             <!-- VIEW 1: MAIN ACCOUNT MENU -->
             <div id="ddMainView" class="p-2.5 space-y-1.5">
               <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#101624] border border-[#222c41]">
@@ -496,16 +603,16 @@
         </div>
 
         <!-- Integrated Window Controls (Minimize / Maximize / Close) -->
-        <div class="w-px h-5 bg-[#222c41] mx-1 shrink-0"></div>
-        <div class="flex items-center gap-0.5 shrink-0">
+        <div class="w-px h-5 bg-white/10 mx-1.5 shrink-0"></div>
+        <div class="flex items-center gap-1 shrink-0">
           <button id="winMinBtn" title="Minimize" class="win-ctrl-btn" aria-label="Minimize">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2" y1="6" x2="10" y2="6"/></svg>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="2.5" y1="7" x2="11.5" y2="7"/></svg>
           </button>
           <button id="winMaxBtn" title="Maximize / Restore" class="win-ctrl-btn" aria-label="Maximize">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg>
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.55"><rect x="2.2" y="2.2" width="9.6" height="9.6" rx="1.8"/></svg>
           </button>
           <button id="winCloseBtn" title="Close" class="win-ctrl-btn win-close" aria-label="Close">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="3" y1="3" x2="11" y2="11"/><line x1="11" y1="3" x2="3" y2="11"/></svg>
           </button>
         </div>
       </div>
@@ -764,8 +871,8 @@
 
         <!-- FastClient-style floating bottom category dock (Modrinth verified categories only) -->
         <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
-          <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-2xl bg-[#0b0f19]/92 border border-[#26324a] shadow-2xl backdrop-blur-md">
-            <button data-cat="mods" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/65 cursor-pointer transition flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-2xl glass-dropdown">
+            <button data-cat="mods" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-white/12 text-white border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] cursor-pointer transition flex items-center gap-1.5">
               <i data-lucide="box" class="w-3.5 h-3.5 text-[#58a6ff]"></i> Mods
             </button>
             <button data-cat="resourcepacks" class="mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5">
@@ -799,18 +906,34 @@
 
         <div class="grid grid-cols-12 gap-4 h-[calc(100vh-176px)] min-h-[465px]">
           <div class="col-span-7 min-w-0 pvp-card flex flex-col min-h-0 overflow-hidden">
-            <div class="px-4 py-2.5 border-b border-[#222c41] flex items-center justify-between gap-2 shrink-0">
-              <div class="flex items-center gap-1.5">
-                <button id="looksTabSkinsBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/70 cursor-pointer transition">Skins Library</button>
-                <button id="looksTabCapesBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer transition">Capes Library</button>
+            <div class="px-4 pt-2.5 pb-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+              <!-- Level 1: Underline Primary Tabs (Skins | Capes) -->
+              <div class="flex items-center gap-4">
+                <button id="looksTabSkinsBtn" class="looks-underline-tab active">Skins</button>
+                <button id="looksTabCapesBtn" class="looks-underline-tab">Capes</button>
               </div>
-              <span id="looksLibraryHint" class="text-[11px] text-[#8f9bb3] hidden sm:inline">18 PvP Skins</span>
+              <!-- Level 2: Frosted Segmented Mode Toggle (Saved | Discover) -->
+              <div class="flex items-center gap-2.5">
+                <div class="looks-seg-wrap">
+                  <button id="looksModeSavedBtn" class="looks-seg-btn">Saved <span id="looksSavedCount" class="px-1.5 py-0.2 rounded-full bg-white/10 text-[10px] font-bold text-white">0</span></button>
+                  <button id="looksModeDiscoverBtn" class="looks-seg-btn active">Discover</button>
+                </div>
+                <span id="looksLibraryHint" class="text-[11px] text-[#8f9bb3] hidden xl:inline">18 PvP Skins</span>
+              </div>
             </div>
 
             <div id="looksSkinsPanel" class="flex-1 min-h-0 flex flex-col p-3.5 gap-2.5">
-              <div class="flex gap-2 shrink-0">
-                <input id="skinSearchInput" type="text" placeholder="Search Any Minecraft Skin (Username)..." class="flex-1 px-3 py-1.5 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+              <div id="skinSearchBarRow" class="flex gap-2 shrink-0">
+                <input id="skinSearchInput" type="text" placeholder="Search Any Minecraft Skin (Username)..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
                 <button id="skinSearchBtn" class="px-3.5 py-1.5 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
+              </div>
+              <div id="skinStyleChips" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 shrink-0">
+                <button type="button" data-skin-style="All" class="looks-style-chip active">All</button>
+                <button type="button" data-skin-style="PvP Legend" class="looks-style-chip">PvP Legend</button>
+                <button type="button" data-skin-style="MCTiers" class="looks-style-chip">MCTiers</button>
+                <button type="button" data-skin-style="PvP" class="looks-style-chip">PvP</button>
+                <button type="button" data-skin-style="Popular" class="looks-style-chip">Popular</button>
+                <button type="button" data-skin-style="Classic" class="looks-style-chip">Classic</button>
               </div>
               <div id="skinSearchResult" class="hidden shrink-0"></div>
               <div class="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -819,8 +942,8 @@
             </div>
 
             <div id="looksCapesPanel" class="hidden flex-1 min-h-0 flex flex-col p-3.5 gap-2.5">
-              <div class="flex gap-2 shrink-0">
-                <input id="capeSearchInput" type="text" placeholder="Search Capes by Username (Minecraft, OptiFine, LabyMod)..." class="flex-1 px-3 py-1.5 rounded-xl bg-[#101624] border border-[#222c41] text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+              <div id="capeSearchBarRow" class="flex gap-2 shrink-0">
+                <input id="capeSearchInput" type="text" placeholder="Search Capes by Username (Minecraft, OptiFine, LabyMod)..." class="flex-1 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-white/25 transition" />
                 <button id="capeSearchBtn" class="px-3.5 py-1.5 rounded-xl btn-crimson text-xs font-bold cursor-pointer">Search</button>
               </div>
               <div id="capeSearchResult" class="hidden shrink-0"></div>
@@ -832,8 +955,16 @@
 
           <div class="col-span-5 min-w-0 pvp-card p-4 flex flex-col items-center justify-center text-center min-h-0">
             <div class="text-[11px] text-[#8f9bb3] uppercase tracking-wider font-bold mb-2">Live Preview (Drag to Rotate)</div>
-            <div id="looksPreviewBox" class="p-2.5 rounded-2xl bg-[#070a12] border border-[#222c41] mb-2.5">
-              <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;width:220px;height:290px;cursor:grab"></canvas>
+            <div id="looksPreviewBox" class="p-2.5 rounded-2xl bg-[#070a12]/90 border border-white/10 mb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+              <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;width:210px;height:276px;cursor:grab"></canvas>
+            </div>
+            <!-- Live 3D Animation Presets -->
+            <div id="looksAnimBar" class="flex items-center justify-center gap-1.5 mb-2.5 flex-wrap">
+              <button type="button" data-looks-anim="idle" class="looks-anim-btn active">Idle</button>
+              <button type="button" data-looks-anim="walk" class="looks-anim-btn">Walk</button>
+              <button type="button" data-looks-anim="run" class="looks-anim-btn">Run</button>
+              <button type="button" data-looks-anim="wave" class="looks-anim-btn">Wave</button>
+              <button type="button" data-looks-anim="hit" class="looks-anim-btn">Hit</button>
             </div>
             <div class="flex items-center gap-2 mb-2 flex-wrap justify-center">
               <button id="looksFlipBtn" class="px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Front / Back (Cape)</button>

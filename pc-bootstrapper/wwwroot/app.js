@@ -50,6 +50,12 @@
     modCancelRequested: {},
     activeModDetail: null,
     modDetailSeq: 0,
+    looksSubTab: 'skins',
+    looksMode: 'discover',
+    looksStyleFilter: 'All',
+    looksAnimMode: 'idle',
+    savedSkins: [],
+    savedCapes: [],
     looksSkinPreviewUrl: '',
     looksCapePreviewUrl: '',
     looksPreviewApply: null,
@@ -552,10 +558,50 @@
         rLegX: 0, rLegZ: -0.035, lLegX: 0, lLegZ: 0.035,
         capeX: 0.07 * Math.PI
       };
+    } else if (kind === 'looks_walk') {
+      var w = Math.sin(time * 5.2);
+      return {
+        rotY: null,
+        headX: 0.02 * Math.sin(time * 2.6), headY: 0.04 * Math.sin(time * 1.3), headZ: 0,
+        rArmX: 0.55 * w, rArmY: 0, rArmZ: -0.08,
+        lArmX: -0.55 * w, lArmY: 0, lArmZ: 0.08,
+        rLegX: -0.62 * w, rLegZ: -0.03, lLegX: 0.62 * w, lLegZ: 0.03,
+        capeX: 0.14 * Math.PI + 0.06 * Math.abs(w)
+      };
+    } else if (kind === 'looks_run') {
+      var r = Math.sin(time * 9.5);
+      return {
+        rotY: null,
+        headX: 0.06, headY: 0.05 * Math.sin(time * 2.4), headZ: 0,
+        rArmX: 1.05 * r, rArmY: 0, rArmZ: -0.14,
+        lArmX: -1.05 * r, lArmY: 0, lArmZ: 0.14,
+        rLegX: -1.12 * r, rLegZ: -0.04, lLegX: 1.12 * r, lLegZ: 0.04,
+        capeX: 0.28 * Math.PI + 0.09 * Math.abs(r)
+      };
+    } else if (kind === 'looks_wave') {
+      return {
+        rotY: null,
+        headX: 0.02, headY: -0.10 + 0.06 * Math.sin(time * 2.2), headZ: -0.05,
+        rArmX: -2.65, rArmY: 0, rArmZ: -0.22 + 0.24 * Math.sin(time * 5.4),
+        lArmX: 0.04, lArmY: 0, lArmZ: 0.09 + 0.025 * breath,
+        rLegX: 0, rLegZ: -0.04, lLegX: 0, lLegZ: 0.04,
+        capeX: 0.07 * Math.PI + 0.02 * breath
+      };
+    } else if (kind === 'looks_hit') {
+      var cyc = (time * 3.4) % 1;
+      var sw = Math.sin(cyc * Math.PI);
+      return {
+        rotY: null,
+        headX: 0.05, headY: -0.08 + 0.14 * sw, headZ: 0,
+        rArmX: -0.55 - 1.35 * sw, rArmY: 0.22 * sw, rArmZ: -0.18 - 0.18 * sw,
+        lArmX: -0.35 + 0.25 * sw, lArmY: -0.1, lArmZ: 0.16,
+        rLegX: -0.18, rLegZ: -0.05, lLegX: 0.18, lLegZ: 0.05,
+        capeX: 0.12 * Math.PI + 0.07 * sw
+      };
     }
     return {
       rotY: null,
-      headX: 0, headY: 0, headZ: 0,
+      headX: 0.02 * breath, headY: 0.04 * Math.sin(time * 0.9), headZ: 0,
       rArmX: 0, rArmY: 0, rArmZ: -0.08 - 0.025 * breath,
       lArmX: 0, lArmY: 0, lArmZ: 0.08 + 0.025 * breath,
       rLegX: 0, rLegZ: -0.035, lLegX: 0, lLegZ: 0.035,
@@ -592,12 +638,51 @@
         this.speed = 1;
         this.fromKind = (fromKind === 'left' || fromKind === 'right') ? fromKind : null;
         this.transitionStart = this.fromKind ? performance.now() : 0;
+        this.lastLooksMode = state.looksAnimMode || 'idle';
+        this.prevLooksKind = null;
+        this.looksTransitionStart = 0;
       }
       triggerTransition(nextFromKind) {
         this.fromKind = (nextFromKind === 'left' || nextFromKind === 'right') ? nextFromKind : null;
         this.transitionStart = this.fromKind ? performance.now() : 0;
       }
       animate(player) {
+        if (kind === 'looks') {
+          var curMode = state.looksAnimMode || 'idle';
+          var targetKind = 'looks_' + curMode;
+          if (curMode !== this.lastLooksMode) {
+            this.prevLooksKind = 'looks_' + this.lastLooksMode;
+            this.lastLooksMode = curMode;
+            this.looksTransitionStart = performance.now();
+          }
+          var dstL = getPoseValues(targetKind, this.progress);
+          if (this.prevLooksKind) {
+            var rawL = Math.min(1, Math.max(0, (performance.now() - this.looksTransitionStart) / 260));
+            var eL = 1 - Math.pow(1 - rawL, 3);
+            var srcL = getPoseValues(this.prevLooksKind, this.progress);
+            applyPoseValues(player, {
+              rotY: null,
+              headX: srcL.headX + (dstL.headX - srcL.headX) * eL,
+              headY: srcL.headY + (dstL.headY - srcL.headY) * eL,
+              headZ: srcL.headZ + (dstL.headZ - srcL.headZ) * eL,
+              rArmX: srcL.rArmX + (dstL.rArmX - srcL.rArmX) * eL,
+              rArmY: srcL.rArmY + (dstL.rArmY - srcL.rArmY) * eL,
+              rArmZ: srcL.rArmZ + (dstL.rArmZ - srcL.rArmZ) * eL,
+              lArmX: srcL.lArmX + (dstL.lArmX - srcL.lArmX) * eL,
+              lArmY: srcL.lArmY + (dstL.lArmY - srcL.lArmY) * eL,
+              lArmZ: srcL.lArmZ + (dstL.lArmZ - srcL.lArmZ) * eL,
+              rLegX: srcL.rLegX + (dstL.rLegX - srcL.rLegX) * eL,
+              rLegZ: srcL.rLegZ + (dstL.rLegZ - srcL.rLegZ) * eL,
+              lLegX: srcL.lLegX + (dstL.lLegX - srcL.lLegX) * eL,
+              lLegZ: srcL.lLegZ + (dstL.lLegZ - srcL.lLegZ) * eL,
+              capeX: srcL.capeX + (dstL.capeX - srcL.capeX) * eL
+            }, false);
+            if (rawL >= 1) this.prevLooksKind = null;
+            return;
+          }
+          applyPoseValues(player, dstL, false);
+          return;
+        }
         var dst = getPoseValues(kind, this.progress);
         if (this.fromKind && kind === 'hero') {
           var raw = Math.min(1, Math.max(0, (performance.now() - this.transitionStart) / POSE_LERP_MS));
@@ -1318,11 +1403,11 @@
 
     var list = $('ddAccountsList');
     list.innerHTML = state.accounts.map(function (a) {
-      return '<button data-dd-acc="' + esc(a.id) + '" class="dd-acc-item w-full p-2 rounded-xl border ' + (a.active ? 'border-[#e5394f]/65 bg-[#141b2c]' : 'border-transparent hover:border-[#32415f] hover:bg-[#141b2c]') + ' flex items-center justify-between gap-2 text-left transition cursor-pointer">' +
-        '<div class="flex items-center gap-2.5 min-w-0"><div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border ' + (a.active ? 'border-[#e5394f]' : 'border-[#222c41]') + ' flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
+      return '<button data-dd-acc="' + esc(a.id) + '" class="dd-acc-item w-full p-2 rounded-xl border ' + (a.active ? 'border-white/20 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]' : 'border-transparent hover:border-white/10 hover:bg-white/[0.06]') + ' flex items-center justify-between gap-2 text-left transition cursor-pointer">' +
+        '<div class="flex items-center gap-2.5 min-w-0"><div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border ' + (a.active ? 'border-white/30' : 'border-white/10') + ' flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
         '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(a.name) + '</div>' +
         '<div class="text-[10px] ' + (a.googleLinked ? 'text-[#2fc96b]' : 'text-[#8f9bb3]') + ' truncate">' + (a.googleLinked ? 'Synced with Google' : esc(a.type.split(' ')[0])) + '</div></div></div>' +
-        (a.active ? '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/20 text-[#ff6b7d] text-[9px] font-bold uppercase shrink-0">Active</span>' : '<span class="w-2 h-2 rounded-full ' + (a.googleLinked ? 'bg-[#2fc96b]' : 'bg-[#222c41]') + ' shrink-0"></span>') +
+        (a.active ? '<span class="px-1.5 py-0.5 rounded bg-white/15 text-white text-[9px] font-bold uppercase shrink-0">Active</span>' : '<span class="w-2 h-2 rounded-full ' + (a.googleLinked ? 'bg-[#2fc96b]' : 'bg-white/20') + ' shrink-0"></span>') +
         '</button>';
     }).join('');
 
@@ -1389,11 +1474,11 @@
     mainTitle.textContent = isProfilePrimary ? 'My Profile' : 'Leaderboard';
 
     if (state.rightTab === 'friends') {
-      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#101624] text-[#8f9bb3] hover:text-white border border-[#222c41] transition cursor-pointer';
-      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#2fc96b]/15 text-[#d8fbe6] border border-[#2fc96b] shadow-[0_0_12px_rgba(47,201,107,0.28)] flex items-center gap-1.5 transition cursor-pointer';
+      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/[0.04] text-[#8f9bb3] hover:text-white border border-white/10 transition cursor-pointer';
+      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] flex items-center gap-1.5 transition cursor-pointer';
     } else {
-      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#e5394f]/15 text-white border border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.28)] transition cursor-pointer';
-      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#101624] text-[#8f9bb3] hover:text-white border border-[#222c41] flex items-center gap-1.5 transition cursor-pointer';
+      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition cursor-pointer';
+      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/[0.04] text-[#8f9bb3] hover:text-white border border-white/10 flex items-center gap-1.5 transition cursor-pointer';
     }
 
     if (!acc || !acc.googleLinked) {
@@ -1516,8 +1601,8 @@
       container.innerHTML = entries.map(function (p) {
         var isMe = !!(acc && p.name && p.name.toLowerCase() === acc.name.toLowerCase());
         var color = p.rank === 1 ? '#f5b942' : p.rank === 2 ? '#e2e8f0' : p.rank === 3 ? '#f97316' : '#8f9bb3';
-        return '<div class="px-3 py-2 rounded-xl bg-[#101624] border ' + (isMe ? 'border-[#e5394f]/70 bg-[#161c2e]' : 'border-[#222c41]') + ' flex items-center justify-between gap-2">' +
-          '<div class="flex items-center gap-2.5 min-w-0"><span class="font-display text-sm font-bold w-7 text-center shrink-0" style="color:' + (isMe ? '#e5394f' : color) + '">#' + p.rank + '</span>' +
+        return '<div class="px-3 py-2 rounded-xl border ' + (isMe ? 'bg-white/[0.08] border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]' : 'bg-[#101624]/85 border-white/[0.07]') + ' flex items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-2.5 min-w-0"><span class="font-display text-sm font-bold w-7 text-center shrink-0" style="color:' + (isMe ? '#ffffff' : color) + '">#' + p.rank + '</span>' +
           '<div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">' + avatarImgHtml(p.name, p.uuid, p.skin, 64) + '</div>' +
           '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(p.name) + ' ' + (isMe ? '<span class="text-[10px] text-[#2fc96b]">(You)</span>' : '') + '</div>' +
           '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (p.streak || 0) + 'd streak</div></div></div>' +
@@ -1671,7 +1756,7 @@
     }
     if (ib) {
       ib.className = state.onlyInstalledMods
-        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/55 cursor-pointer whitespace-nowrap transition flex items-center gap-1.5'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white/12 text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] cursor-pointer whitespace-nowrap transition flex items-center gap-1.5'
         : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer whitespace-nowrap transition flex items-center gap-1.5';
     }
     if (inp) {
@@ -2218,6 +2303,104 @@
     });
   }
 
+  function loadSavedLooks() {
+    try {
+      var sk = JSON.parse(localStorage.getItem('pvp_saved_skins_v1') || '[]');
+      if (Array.isArray(sk)) state.savedSkins = sk;
+    } catch (e) { state.savedSkins = []; }
+    try {
+      var cp = JSON.parse(localStorage.getItem('pvp_saved_capes_v1') || '[]');
+      if (Array.isArray(cp)) state.savedCapes = cp;
+    } catch (e) { state.savedCapes = []; }
+  }
+  loadSavedLooks();
+
+  function persistSavedLooks() {
+    try { localStorage.setItem('pvp_saved_skins_v1', JSON.stringify(state.savedSkins.slice(0, 40))); } catch (e) { }
+    try { localStorage.setItem('pvp_saved_capes_v1', JSON.stringify(state.savedCapes.slice(0, 30))); } catch (e) { }
+  }
+
+  function isSkinSaved(key) {
+    for (var i = 0; i < state.savedSkins.length; i++) {
+      if (state.savedSkins[i].id === key || (state.savedSkins[i].ign && state.savedSkins[i].ign.toLowerCase() === String(key || '').toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  function toggleSaveSkin(item) {
+    if (!item) return false;
+    var idx = -1;
+    for (var i = 0; i < state.savedSkins.length; i++) {
+      if (state.savedSkins[i].id === item.id || (item.ign && state.savedSkins[i].ign && state.savedSkins[i].ign.toLowerCase() === item.ign.toLowerCase())) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      state.savedSkins.splice(idx, 1);
+      persistSavedLooks();
+      return false;
+    }
+    state.savedSkins.unshift(item);
+    persistSavedLooks();
+    return true;
+  }
+
+  function autoSaveCustomSkin(dataUrl, label) {
+    if (!dataUrl) return;
+    var clean = String(label || 'Custom Skin').replace(/\.png$/i, '').trim() || 'Custom Skin';
+    for (var i = 0; i < state.savedSkins.length; i++) {
+      if (state.savedSkins[i].dataUrl === dataUrl) return;
+    }
+    state.savedSkins.unshift({ id: 'custom_' + Date.now(), name: clean, tag: 'Custom Upload', dataUrl: dataUrl, isCustom: true });
+    persistSavedLooks();
+  }
+
+  function isCapeSaved(key) {
+    for (var i = 0; i < state.savedCapes.length; i++) {
+      if (state.savedCapes[i].id === key) return true;
+    }
+    return false;
+  }
+
+  function toggleSaveCape(item) {
+    if (!item) return false;
+    var idx = -1;
+    for (var i = 0; i < state.savedCapes.length; i++) {
+      if (state.savedCapes[i].id === item.id) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      state.savedCapes.splice(idx, 1);
+      persistSavedLooks();
+      return false;
+    }
+    state.savedCapes.unshift(item);
+    persistSavedLooks();
+    return true;
+  }
+
+  function autoSaveCustomCape(dataUrl, label) {
+    if (!dataUrl) return;
+    var clean = String(label || 'Custom Cape').replace(/\.png$/i, '').trim() || 'Custom Cape';
+    for (var i = 0; i < state.savedCapes.length; i++) {
+      if (state.savedCapes[i].dataUrl === dataUrl) return;
+    }
+    state.savedCapes.unshift({ id: 'custom_cape_' + Date.now(), name: clean, tag: 'Custom Upload', dataUrl: dataUrl, isCustom: true });
+    persistSavedLooks();
+  }
+
+  function clearLooksSearch(kind) {
+    state.looksSearchSeq++;
+    if (!kind || kind === 'skin') {
+      var sBox = $('skinSearchResult');
+      if (sBox) { sBox.classList.add('hidden'); sBox.innerHTML = ''; }
+      if (state.looksPreviewApply && state.looksPreviewApply.type === 'skin') state.looksPreviewApply = null;
+    }
+    if (!kind || kind === 'cape') {
+      var cBox = $('capeSearchResult');
+      if (cBox) { cBox.classList.add('hidden'); cBox.innerHTML = ''; }
+      if (state.looksPreviewApply && state.looksPreviewApply.type === 'cape') state.looksPreviewApply = null;
+    }
+    updateLooksApplyButton();
+  }
+
   function updateLooksApplyButton() {
     var btn = $('looksApplySearchBtn');
     if (!btn) return;
@@ -2235,16 +2418,14 @@
     if (p.type === 'skin') {
       send('uploadSkin', { accountId: acc.id, dataUrl: p.dataUrl }, 60000).then(function () {
         state.looksSkinPreviewUrl = p.dataUrl;
-        state.looksPreviewApply = null;
-        updateLooksApplyButton();
+        clearLooksSearch('skin');
         renderLooks();
         showToast('Applied ' + p.label + ' skin to ' + acc.name + '!');
       }).catch(function (err) { showToast(err.message, true); });
     } else if (p.type === 'cape') {
       send('uploadCape', { accountId: acc.id, dataUrl: p.dataUrl }, 60000).then(function () {
         state.looksCapePreviewUrl = p.dataUrl;
-        state.looksPreviewApply = null;
-        updateLooksApplyButton();
+        clearLooksSearch('cape');
         renderLooks();
         showToast('Applied ' + p.label + ' cape to ' + acc.name + '!');
       }).catch(function (err) { showToast(err.message, true); });
@@ -2255,8 +2436,7 @@
     var acc = getActiveAccount();
     if (!acc) { showToast('Add a Minecraft account first.', true); return Promise.reject(new Error('Add a Minecraft account first.')); }
     state.looksCapePreviewUrl = dataUrl;
-    state.looksPreviewApply = null;
-    updateLooksApplyButton();
+    clearLooksSearch('cape');
     renderLooks();
     return send('uploadCape', { accountId: acc.id, dataUrl: dataUrl }, 60000).then(function () {
       state.looksCapePreviewUrl = dataUrl;
@@ -2271,6 +2451,7 @@
     var username = btn.dataset.skinIgn || '';
     var name = btn.dataset.skinName || username;
     if (!username) { showToast('Skin username missing.', true); return; }
+    clearLooksSearch('skin');
     btn.disabled = true;
     showToast('Loading ' + name + "'s real skin...");
     fetchSkinDataUrl(username).then(function (dataUrl) {
@@ -2288,11 +2469,30 @@
     }).then(function () { if (btn) btn.disabled = false; });
   }
 
+  function applySavedSkinItem(item, btn) {
+    var acc = getActiveAccount();
+    if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+    clearLooksSearch('skin');
+    if (item.dataUrl) {
+      if (btn) btn.disabled = true;
+      state.looksSkinPreviewUrl = item.dataUrl;
+      state.looksFacingBack = false;
+      send('uploadSkin', { accountId: acc.id, dataUrl: item.dataUrl }, 60000).then(function () {
+        renderLooks();
+        showToast('Applied ' + item.name + ' to ' + acc.name + '!');
+      }).catch(function (err) { showToast(err.message, true); }).then(function () { if (btn) btn.disabled = false; });
+      return;
+    }
+    if (item.ign) {
+      applyGallerySkin({ dataset: { skinIgn: item.ign, skinName: item.name }, disabled: false });
+    }
+  }
+
   function previewSearchedSkin(rawName) {
     var username = String(rawName || '').trim().replace(/^@/, '');
     if (!/^[A-Za-z0-9_]{2,16}$/.test(username)) { showToast('Type a valid Minecraft username (2-16 letters, numbers or _).', true); return; }
     var box = $('skinSearchResult');
-    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">Loading ' + esc(username) + '&#39;s real skin...</div>'; }
+    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-surface p-3.5 text-xs text-[#8f9bb3]">Loading ' + esc(username) + '&#39;s real skin...</div>'; }
     var seq = ++state.looksSearchSeq;
     fetchSkinDataUrl(username).then(function (dataUrl) {
       if (seq !== state.looksSearchSeq) return;
@@ -2301,17 +2501,33 @@
       state.looksFacingBack = false;
       renderLooks();
       if (!box) return;
+      var saved = isSkinSaved(username);
       box.classList.remove('hidden');
-      box.innerHTML = '<div class="pvp-card p-3 flex items-center justify-between gap-3 border-[#e5394f]/50">' +
-        '<div class="flex items-center gap-3"><img src="https://mc-heads.net/body/' + encodeURIComponent(username) + '/100" data-fallback="' + makeFallbackHeadUrl(username) + '" alt="" class="h-16 w-12 object-contain rounded-lg bg-[#101624]" />' +
-        '<div><div class="text-sm font-bold text-white">' + esc(username) + '</div><div class="text-[11px] text-[#8f9bb3]">Loaded in the live 3D preview. Click Apply to use this skin.</div></div></div>' +
-        '<button type="button" id="skinSearchApplyBtn" class="px-3.5 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Skin</button></div>';
+      box.innerHTML = '<div class="pvp-surface p-3 flex items-center justify-between gap-3 border-white/15 bg-white/[0.06]">' +
+        '<div class="flex items-center gap-3 min-w-0"><img src="https://mc-heads.net/body/' + encodeURIComponent(username) + '/100" data-fallback="' + makeFallbackHeadUrl(username) + '" alt="" class="h-14 w-11 object-contain rounded-lg bg-[#070a12] shrink-0" />' +
+        '<div class="min-w-0"><div class="text-sm font-bold text-white truncate">' + esc(username) + '</div><div class="text-[11px] text-[#8f9bb3]">Loaded in live 3D preview. Apply or save to your library.</div></div></div>' +
+        '<div class="flex items-center gap-1.5 shrink-0">' +
+        '<button type="button" id="skinSearchSaveBtn" class="px-2.5 py-1.5 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">' + (saved ? '&#9733; Saved' : '+ Save') + '</button>' +
+        '<button type="button" id="skinSearchApplyBtn" class="px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Skin</button>' +
+        '<button type="button" id="skinSearchCloseBtn" title="Dismiss" class="w-7 h-7 rounded-lg btn-ghost-pvp text-xs font-bold cursor-pointer">&times;</button></div></div>';
       bindImageFallbacks(box);
       var applyBtn = $('skinSearchApplyBtn');
       if (applyBtn) { markBound(applyBtn, 'click'); applyBtn.addEventListener('click', applyPreviewed); }
+      var saveBtn = $('skinSearchSaveBtn');
+      if (saveBtn) {
+        markBound(saveBtn, 'click');
+        saveBtn.addEventListener('click', function () {
+          var added = toggleSaveSkin({ id: 'ign_' + username.toLowerCase(), name: username, tag: 'Searched', ign: username });
+          saveBtn.innerHTML = added ? '&#9733; Saved' : '+ Save';
+          renderLooks();
+          showToast(added ? ('Saved ' + username + ' to Saved skins!') : ('Removed ' + username + ' from Saved.'));
+        });
+      }
+      var closeBtn = $('skinSearchCloseBtn');
+      if (closeBtn) { markBound(closeBtn, 'click'); closeBtn.addEventListener('click', function () { clearLooksSearch('skin'); }); }
     }).catch(function () {
       if (seq !== state.looksSearchSeq) return;
-      if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#ff6b7d]">Could not find a skin for ' + esc(username) + '. Try another username.</div>'; }
+      if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-surface p-3.5 text-xs text-[#ff6b7d]">Could not find a skin for ' + esc(username) + '. Try another username.</div>'; }
       showToast('Could not load the skin for ' + username + '.', true);
     });
   }
@@ -2320,7 +2536,7 @@
     var username = String(rawName || '').trim().replace(/^@/, '');
     if (!/^[A-Za-z0-9_]{2,16}$/.test(username)) { showToast('Type a valid Minecraft username (2-16 letters, numbers or _).', true); return; }
     var box = $('capeSearchResult');
-    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">Checking capes for ' + esc(username) + '...</div>'; }
+    if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-surface p-3.5 text-xs text-[#8f9bb3]">Checking capes for ' + esc(username) + '...</div>'; }
     var seq = ++state.looksSearchSeq;
     fetch('https://api.capes.dev/load/' + encodeURIComponent(username))
       .then(function (r) { if (!r.ok) throw new Error('capes.dev returned ' + r.status); return r.json(); })
@@ -2335,16 +2551,18 @@
         });
         if (!box) return;
         if (!entries.length) {
-          box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#8f9bb3]">No capes found for ' + esc(username) + ' on Minecraft, OptiFine, LabyMod or MinecraftCapes.</div>';
+          box.innerHTML = '<div class="pvp-surface p-3.5 text-xs text-[#8f9bb3]">No capes found for ' + esc(username) + ' on Minecraft, OptiFine, LabyMod or MinecraftCapes.</div>';
           return;
         }
-        box.innerHTML = '<div class="pvp-card p-3 space-y-2"><div class="text-xs font-bold text-white">Capes found for ' + esc(username) + '</div>' +
+        box.innerHTML = '<div class="pvp-surface p-3 space-y-2 border-white/15"><div class="flex items-center justify-between"><div class="text-xs font-bold text-white">Capes found for ' + esc(username) + '</div><button type="button" id="capeSearchCloseBtn" class="w-6 h-6 rounded-lg btn-ghost-pvp text-xs cursor-pointer">&times;</button></div>' +
           entries.map(function (e, idx) {
-            return '<div class="flex items-center justify-between gap-3 rounded-lg bg-[#101624] border border-[#222c41] p-2">' +
-              '<div class="flex items-center gap-3"><div class="w-10 h-16 rounded bg-[#070a12] border border-[#222c41] overflow-hidden flex items-center justify-center"><img src="' + esc(e.imageUrl) + '" alt="" style="max-width:100%;max-height:100%;image-rendering:pixelated" /></div>' +
+            return '<div class="flex items-center justify-between gap-3 rounded-lg bg-[#070a12]/70 border border-white/10 p-2">' +
+              '<div class="flex items-center gap-3"><div class="w-10 h-16 rounded bg-[#070a12] border border-white/10 overflow-hidden flex items-center justify-center"><img src="' + esc(e.imageUrl) + '" alt="" style="max-width:100%;max-height:100%;image-rendering:pixelated" /></div>' +
               '<div><div class="text-xs font-bold text-white">' + esc(e.label) + ' Cape</div><div class="text-[10px] text-[#8f9bb3]">' + esc(username) + '</div></div></div>' +
               '<button type="button" data-cape-search-apply="' + idx + '" class="cape-search-apply-btn px-3 py-1.5 rounded-lg btn-crimson text-[11px] font-bold cursor-pointer">Apply</button></div>';
           }).join('') + '</div>';
+        var cClose = $('capeSearchCloseBtn');
+        if (cClose) { markBound(cClose, 'click'); cClose.addEventListener('click', function () { clearLooksSearch('cape'); }); }
         box.querySelectorAll('.cape-search-apply-btn').forEach(function (b) {
           markBound(b, 'click');
           b.addEventListener('click', function () {
@@ -2352,6 +2570,7 @@
             if (!e) return;
             b.disabled = true; b.textContent = 'Loading...';
             urlToDataUrl(e.imageUrl).then(normalizeCapeImage).then(function (dataUrl) {
+              autoSaveCustomCape(dataUrl, e.label + ' (' + username + ')');
               return applyCapeDataUrl(dataUrl, e.label + ' (' + username + ')');
             }).catch(function (err) {
               b.disabled = false; b.textContent = 'Apply';
@@ -2362,7 +2581,7 @@
       })
       .catch(function (err) {
         if (seq !== state.looksSearchSeq) return;
-        if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-card p-4 text-xs text-[#ff6b7d]">' + esc(err.message || 'Could not load capes.') + '</div>'; }
+        if (box) { box.classList.remove('hidden'); box.innerHTML = '<div class="pvp-surface p-3.5 text-xs text-[#ff6b7d]">' + esc(err.message || 'Could not load capes.') + '</div>'; }
       });
   }
 
@@ -2370,35 +2589,98 @@
     var acc = getActiveAccount();
     var activeSkinId = acc ? (acc.skin || 'crimson') : 'crimson';
     var activeCapeId = acc ? (acc.cape || 'obsidian') : 'obsidian';
+    var isSavedMode = state.looksMode === 'saved';
+    var isCapesTab = state.looksSubTab === 'capes';
+
+    var savedCountEl = $('looksSavedCount');
+    if (savedCountEl) savedCountEl.textContent = isCapesTab ? state.savedCapes.length : state.savedSkins.length;
+    var chipsRow = $('skinStyleChips');
+    if (chipsRow) chipsRow.classList.toggle('hidden', isSavedMode);
+    var skinSearchRow = $('skinSearchBarRow');
+    if (skinSearchRow) skinSearchRow.classList.toggle('hidden', isSavedMode);
+    var capeSearchRow = $('capeSearchBarRow');
+    if (capeSearchRow) capeSearchRow.classList.toggle('hidden', isSavedMode);
+
     var sGrid = $('skinPresetGrid');
-    sGrid.innerHTML = skinPresets.map(function (s) {
-      var on = activeSkinId === s.id;
-      var fallback = makeFallbackHeadUrl(s.name);
-      return '<button type="button" data-skin-ign="' + esc(s.ign) + '" data-skin-name="' + esc(s.name) + '" class="skin-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
-        '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><img src="https://mc-heads.net/body/' + encodeURIComponent(s.ign) + '/100" data-fallback="' + fallback + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
-        '<div class="text-xs font-bold text-white truncate">' + esc(s.name) + '</div>' +
-        '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag) + '</div></button>';
-    }).join('');
-    if (acc && acc.skin === 'custom' && acc.skinUrl) {
-      sGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-skin-custom="1" class="skin-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
-        '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><img src="' + esc(acc.skinUrl) + '" alt="" class="h-24 object-contain" /></div>' +
-        '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Skin</div><div class="text-[10px] text-[#8f9bb3]">Current</div></button>');
+    if (isSavedMode) {
+      var list = state.savedSkins.slice();
+      if (!list.length && !(acc && acc.skin === 'custom' && acc.skinUrl)) {
+        sGrid.innerHTML = '<div class="col-span-full pvp-surface p-7 text-center space-y-2">' +
+          '<div class="text-sm font-bold text-white">No Saved Skins Yet</div>' +
+          '<p class="text-xs text-[#8f9bb3]">Click &#9733; Save on any Discover skin or upload your own .png skin — custom uploads are always saved here automatically.</p></div>';
+      } else {
+        sGrid.innerHTML = list.map(function (s, idx) {
+          var thumb = s.dataUrl ? s.dataUrl : ('https://mc-heads.net/body/' + encodeURIComponent(s.ign || s.name) + '/100');
+          var fb = makeFallbackHeadUrl(s.name);
+          var on = !!(acc && s.dataUrl && acc.skinUrl === s.dataUrl);
+          return '<div class="relative group">' +
+            '<button type="button" data-saved-skin-idx="' + idx + '" class="saved-skin-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
+            '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(thumb) + '" data-fallback="' + fb + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
+            '<div class="text-xs font-bold text-white truncate pr-5">' + esc(s.name) + '</div>' +
+            '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag || 'Saved') + '</div></button>' +
+            '<button type="button" data-unsave-skin-idx="' + idx + '" title="Remove from Saved" class="unsave-skin-btn absolute top-2 right-2 w-6 h-6 rounded-lg bg-[#0b0f19]/85 border border-white/15 text-[11px] text-[#8f9bb3] hover:text-white hover:bg-[#e5394f] flex items-center justify-center cursor-pointer transition">&times;</button></div>';
+        }).join('');
+      }
+    } else {
+      var filteredSkins = skinPresets.filter(function (s) {
+        return state.looksStyleFilter === 'All' || s.tag === state.looksStyleFilter;
+      });
+      sGrid.innerHTML = filteredSkins.map(function (s) {
+        var on = activeSkinId === s.id;
+        var saved = isSkinSaved(s.ign);
+        var fallback = makeFallbackHeadUrl(s.name);
+        return '<div class="relative group">' +
+          '<button type="button" data-skin-ign="' + esc(s.ign) + '" data-skin-name="' + esc(s.name) + '" class="skin-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
+          '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="https://mc-heads.net/body/' + encodeURIComponent(s.ign) + '/100" data-fallback="' + fallback + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
+          '<div class="text-xs font-bold text-white truncate">' + esc(s.name) + '</div>' +
+          '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag) + '</div></button>' +
+          '<button type="button" data-save-skin-ign="' + esc(s.ign) + '" data-save-skin-name="' + esc(s.name) + '" data-save-skin-tag="' + esc(s.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Skin') + '" class="save-skin-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button></div>';
+      }).join('');
+      if (acc && acc.skin === 'custom' && acc.skinUrl && state.looksStyleFilter === 'All') {
+        sGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-skin-custom="1" class="skin-pick-btn p-2.5 rounded-xl bg-white/[0.09] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-left cursor-pointer transition">' +
+          '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(acc.skinUrl) + '" alt="" class="h-24 object-contain" /></div>' +
+          '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Skin</div><div class="text-[10px] text-[#2fc96b]">Active Now</div></button>');
+      }
     }
     bindImageFallbacks(sGrid);
 
     var cGrid = $('capePresetGrid');
-    cGrid.innerHTML = capePresets.map(function (c) {
-      var on = activeCapeId === c.id;
-      var prev = makeCapePreviewUrl(c.id);
-      return '<button type="button" data-cape="' + c.id + '" class="cape-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
-        '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden">' +
-        (c.id === 'none' ? '<span class="text-[10px] font-bold text-[#8f9bb3] uppercase">No Cape</span>' : '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />') +
-        '</div><div class="text-xs font-bold text-white truncate">' + esc(c.name) + '</div><div class="text-[10px] text-[#8f9bb3] truncate">' + esc(c.tag) + '</div></button>';
-    }).join('');
-    if (acc && acc.cape === 'custom' && acc.capeUrl) {
-      cGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-cape-custom="1" class="cape-pick-btn p-2.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
-        '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#101624] overflow-hidden"><div style="width:40px;height:64px;overflow:hidden;position:relative"><img src="' + esc(acc.capeUrl) + '" alt="" style="position:absolute;left:-4px;top:-4px;width:256px;height:128px;image-rendering:pixelated" /></div></div>' +
-        '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Cape</div><div class="text-[10px] text-[#8f9bb3]">Current</div></button>');
+    if (isSavedMode) {
+      var cList = state.savedCapes.slice();
+      if (!cList.length) {
+        cGrid.innerHTML = '<div class="col-span-full pvp-surface p-7 text-center space-y-2">' +
+          '<div class="text-sm font-bold text-white">No Saved Capes Yet</div>' +
+          '<p class="text-xs text-[#8f9bb3]">Star any cape in Discover or upload a custom .png cape to save it here.</p></div>';
+      } else {
+        cGrid.innerHTML = cList.map(function (c, idx) {
+          var prev = c.dataUrl ? '' : makeCapePreviewUrl(c.id);
+          var on = (activeCapeId === c.id) || !!(acc && c.dataUrl && acc.capeUrl === c.dataUrl);
+          return '<div class="relative group">' +
+            '<button type="button" data-saved-cape-idx="' + idx + '" class="saved-cape-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
+            '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden">' +
+            (c.dataUrl ? '<div style="width:40px;height:64px;overflow:hidden;position:relative"><img src="' + esc(c.dataUrl) + '" alt="" style="position:absolute;left:-4px;top:-4px;width:256px;height:128px;image-rendering:pixelated" /></div>' : '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />') +
+            '</div><div class="text-xs font-bold text-white truncate pr-5">' + esc(c.name) + '</div><div class="text-[10px] text-[#8f9bb3] truncate">' + esc(c.tag || 'Saved') + '</div></button>' +
+            '<button type="button" data-unsave-cape-idx="' + idx + '" title="Remove from Saved" class="unsave-cape-btn absolute top-2 right-2 w-6 h-6 rounded-lg bg-[#0b0f19]/85 border border-white/15 text-[11px] text-[#8f9bb3] hover:text-white hover:bg-[#e5394f] flex items-center justify-center cursor-pointer transition">&times;</button></div>';
+        }).join('');
+      }
+    } else {
+      cGrid.innerHTML = capePresets.map(function (c) {
+        var on = activeCapeId === c.id;
+        var saved = isCapeSaved(c.id);
+        var prev = makeCapePreviewUrl(c.id);
+        return '<div class="relative group">' +
+          '<button type="button" data-cape="' + c.id + '" class="cape-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
+          '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden">' +
+          (c.id === 'none' ? '<span class="text-[10px] font-bold text-[#8f9bb3] uppercase">No Cape</span>' : '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />') +
+          '</div><div class="text-xs font-bold text-white truncate">' + esc(c.name) + '</div><div class="text-[10px] text-[#8f9bb3] truncate">' + esc(c.tag) + '</div></button>' +
+          (c.id !== 'none' ? '<button type="button" data-save-cape-id="' + esc(c.id) + '" data-save-cape-name="' + esc(c.name) + '" data-save-cape-tag="' + esc(c.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Cape') + '" class="save-cape-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button>' : '') +
+          '</div>';
+      }).join('');
+      if (acc && acc.cape === 'custom' && acc.capeUrl) {
+        cGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-cape-custom="1" class="cape-pick-btn p-2.5 rounded-xl bg-white/[0.09] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-left cursor-pointer transition">' +
+          '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><div style="width:40px;height:64px;overflow:hidden;position:relative"><img src="' + esc(acc.capeUrl) + '" alt="" style="position:absolute;left:-4px;top:-4px;width:256px;height:128px;image-rendering:pixelated" /></div></div>' +
+          '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Cape</div><div class="text-[10px] text-[#2fc96b]">Active Now</div></button>');
+      }
     }
 
     var skinName = '';
@@ -2416,7 +2698,7 @@
     if (note) {
       note.textContent = state.looksPreviewApply
         ? 'Preview only \u2014 click "' + (state.looksPreviewApply.type === 'cape' ? 'Apply Previewed Cape' : 'Apply Previewed Skin') + '" to save it.'
-        : 'Drag the preview to rotate 360\u00b0. Click Front / Back to see your cape.';
+        : 'Drag the preview to rotate 360\u00b0. Pick an animation preset above.';
     }
     updateLooksApplyButton();
 
@@ -2430,19 +2712,91 @@
       markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        clearLooksSearch('skin');
         if (b.dataset.skinCustom) { showToast('Your uploaded skin is active.'); return; }
         applyGallerySkin(b);
+      });
+    });
+    sGrid.querySelectorAll('.save-skin-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var ign = b.dataset.saveSkinIgn;
+        var name = b.dataset.saveSkinName || ign;
+        var tag = b.dataset.saveSkinTag || 'PvP';
+        var added = toggleSaveSkin({ id: 'ign_' + ign.toLowerCase(), name: name, tag: tag, ign: ign });
+        renderLooks();
+        showToast(added ? ('Saved ' + name + ' to Saved skins!') : ('Removed ' + name + ' from Saved.'));
+      });
+    });
+    sGrid.querySelectorAll('.saved-skin-pick-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function () {
+        var item = state.savedSkins[Number(b.dataset.savedSkinIdx)];
+        if (item) applySavedSkinItem(item, b);
+      });
+    });
+    sGrid.querySelectorAll('.unsave-skin-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var idx = Number(b.dataset.unsaveSkinIdx);
+        if (idx >= 0 && idx < state.savedSkins.length) {
+          var removed = state.savedSkins.splice(idx, 1)[0];
+          persistSavedLooks();
+          renderLooks();
+          if (removed) showToast('Removed ' + removed.name + ' from Saved.');
+        }
       });
     });
     cGrid.querySelectorAll('.cape-pick-btn').forEach(function (b) {
       markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        clearLooksSearch('cape');
         if (b.dataset.capeCustom) { showToast('Your custom cape is active.'); return; }
         state.looksCapePreviewUrl = '';
-        state.looksPreviewApply = null;
-        updateLooksApplyButton();
         send('setCape', { accountId: acc.id, cape: b.dataset.cape }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+    cGrid.querySelectorAll('.save-cape-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var id = b.dataset.saveCapeId;
+        var name = b.dataset.saveCapeName || id;
+        var tag = b.dataset.saveCapeTag || 'Cape';
+        var added = toggleSaveCape({ id: id, name: name, tag: tag });
+        renderLooks();
+        showToast(added ? ('Saved ' + name + ' to Saved capes!') : ('Removed ' + name + ' from Saved.'));
+      });
+    });
+    cGrid.querySelectorAll('.saved-cape-pick-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function () {
+        if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        clearLooksSearch('cape');
+        var item = state.savedCapes[Number(b.dataset.savedCapeIdx)];
+        if (!item) return;
+        if (item.dataUrl) {
+          applyCapeDataUrl(item.dataUrl, item.name).catch(function () { });
+        } else {
+          state.looksCapePreviewUrl = '';
+          send('setCape', { accountId: acc.id, cape: item.id }).catch(function (err) { showToast(err.message, true); });
+        }
+      });
+    });
+    cGrid.querySelectorAll('.unsave-cape-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var idx = Number(b.dataset.unsaveCapeIdx);
+        if (idx >= 0 && idx < state.savedCapes.length) {
+          var removed = state.savedCapes.splice(idx, 1)[0];
+          persistSavedLooks();
+          renderLooks();
+          if (removed) showToast('Removed ' + removed.name + ' from Saved.');
+        }
       });
     });
   }
@@ -2452,13 +2806,13 @@
   function renderAccounts() {
     var grid = $('accountsGrid');
     if (state.accounts.length === 0) {
-      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center space-y-2 border-dashed border-[#32415f]">' +
+      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center space-y-2 border-dashed border-white/15">' +
         '<div class="font-display text-2xl font-bold text-white">No Accounts Yet</div>' +
         '<p class="text-xs text-[#8f9bb3] max-w-md mx-auto">Click <b>+ Add Account</b> above to sign in with Microsoft or create your first Local Minecraft account. Creating an account immediately unlocks Play.</p></div>';
       return;
     }
     grid.innerHTML = state.accounts.map(function (a) {
-      return '<div class="pvp-card p-4 border-2 ' + (a.active ? 'border-[#e5394f]' : 'border-[#222c41]') + ' flex flex-col justify-between gap-3.5">' +
+      return '<div class="pvp-card p-4 border ' + (a.active ? 'border-white/25 bg-white/[0.04] shadow-[0_0_24px_rgba(255,255,255,0.06),inset_0_1px_0_rgba(255,255,255,0.16)]' : 'border-white/[0.09]') + ' flex flex-col justify-between gap-3.5">' +
         '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3">' +
         '<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] flex items-center justify-center font-bold text-white">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
         '<div><div class="text-sm font-bold text-white">' + esc(a.name) + '</div><div class="text-[11px] text-[#8f9bb3]">' + esc(a.type) + '</div></div></div>' +
@@ -2513,9 +2867,13 @@
       return;
     }
     state.activeTab = tabName;
-    document.querySelectorAll('.tab-view').forEach(function (s) { s.classList.add('hidden'); });
+    document.querySelectorAll('.tab-view').forEach(function (s) { s.classList.add('hidden'); s.classList.remove('tab-blur-in'); });
     var el = $('tab-' + tabName);
-    if (el) el.classList.remove('hidden');
+    if (el) {
+      el.classList.remove('hidden');
+      void el.offsetWidth;
+      el.classList.add('tab-blur-in');
+    }
     document.querySelectorAll('.top-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tabName); });
     syncViewerRenderPause();
     if (tabName === 'explore') { renderModrinth(); loadMods(); }
@@ -3372,7 +3730,7 @@
         state.modCategory = btn.dataset.cat;
         document.querySelectorAll('.mod-cat-btn').forEach(function (b) {
           b.className = b === btn
-            ? 'mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/65 cursor-pointer transition flex items-center gap-1.5'
+            ? 'mod-cat-btn px-4 py-2 rounded-xl text-xs font-bold bg-white/12 text-white border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] cursor-pointer transition flex items-center gap-1.5'
             : 'mod-cat-btn px-4 py-2 rounded-xl text-xs font-semibold text-[#8f9bb3] hover:text-white hover:bg-white/5 border border-transparent cursor-pointer transition flex items-center gap-1.5';
         });
         state.modsResults = [];
@@ -3446,12 +3804,15 @@
       var acc = getActiveAccount();
       if (!acc) { showToast('Add a Minecraft account first.', true); return; }
       if (!/\.png$/i.test(file.name)) { showToast('Skin must be a .png file.', true); return; }
+      var fileName = file.name;
       var r = new FileReader();
       r.onload = function () {
         state.looksSkinPreviewUrl = '';
-        state.looksPreviewApply = null;
+        clearLooksSearch('skin');
+        autoSaveCustomSkin(String(r.result), fileName);
         send('uploadSkin', { accountId: acc.id, dataUrl: r.result }, 60000).then(function () {
-          showToast('Custom skin applied to ' + acc.name + '!');
+          renderLooks();
+          showToast('Custom skin applied & saved to your Saved list!');
         }).catch(function (err) { showToast(err.message, true); });
       };
       r.readAsDataURL(file);
@@ -3463,9 +3824,11 @@
       var acc = getActiveAccount();
       if (!acc) { showToast('Add a Minecraft account first.', true); return; }
       if (!/\.png$/i.test(file.name)) { showToast('Cape must be a .png file.', true); return; }
+      var fileName = file.name;
       var r = new FileReader();
       r.onload = function () {
         normalizeCapeImage(String(r.result)).then(function (norm) {
+          autoSaveCustomCape(norm, fileName);
           return applyCapeDataUrl(norm, 'Uploaded');
         }).catch(function (err) { showToast(err.message || 'Could not read the cape image.', true); });
       };
@@ -3474,20 +3837,49 @@
     });
     function setLooksSubTab(which) {
       var isCapes = which === 'capes';
-      if ($('looksSkinsPanel')) $('looksSkinsPanel').classList.toggle('hidden', isCapes);
-      if ($('looksCapesPanel')) $('looksCapesPanel').classList.toggle('hidden', !isCapes);
+      state.looksSubTab = isCapes ? 'capes' : 'skins';
+      clearLooksSearch();
+      var sp = $('looksSkinsPanel');
+      var cp = $('looksCapesPanel');
+      if (sp) sp.classList.toggle('hidden', isCapes);
+      if (cp) cp.classList.toggle('hidden', !isCapes);
+      triggerRightPanelAnim(isCapes ? cp : sp);
       if ($('looksLibraryHint')) $('looksLibraryHint').textContent = isCapes ? '12 PvP Capes' : '18 PvP Skins';
-      var sb = $('looksTabSkinsBtn');
-      var cb = $('looksTabCapesBtn');
-      if (sb) sb.className = isCapes
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer transition'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/70 cursor-pointer transition';
-      if (cb) cb.className = isCapes
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/70 cursor-pointer transition'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer transition';
+      if ($('looksTabSkinsBtn')) $('looksTabSkinsBtn').classList.toggle('active', !isCapes);
+      if ($('looksTabCapesBtn')) $('looksTabCapesBtn').classList.toggle('active', isCapes);
+      renderLooks();
+    }
+    function setLooksMode(mode) {
+      state.looksMode = mode === 'saved' ? 'saved' : 'discover';
+      clearLooksSearch();
+      if ($('looksModeSavedBtn')) $('looksModeSavedBtn').classList.toggle('active', state.looksMode === 'saved');
+      if ($('looksModeDiscoverBtn')) $('looksModeDiscoverBtn').classList.toggle('active', state.looksMode === 'discover');
+      triggerRightPanelAnim(state.looksSubTab === 'capes' ? $('capePresetGrid') : $('skinPresetGrid'));
+      renderLooks();
     }
     bind('looksTabSkinsBtn', 'click', function () { setLooksSubTab('skins'); });
     bind('looksTabCapesBtn', 'click', function () { setLooksSubTab('capes'); });
+    bind('looksModeSavedBtn', 'click', function () { setLooksMode('saved'); });
+    bind('looksModeDiscoverBtn', 'click', function () { setLooksMode('discover'); });
+    document.querySelectorAll('.looks-style-chip').forEach(function (btn) {
+      markBound(btn, 'click');
+      btn.addEventListener('click', function () {
+        state.looksStyleFilter = btn.dataset.skinStyle || 'All';
+        document.querySelectorAll('.looks-style-chip').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        renderLooks();
+      });
+    });
+    document.querySelectorAll('.looks-anim-btn').forEach(function (btn) {
+      markBound(btn, 'click');
+      btn.addEventListener('click', function () {
+        state.looksAnimMode = btn.dataset.looksAnim || 'idle';
+        document.querySelectorAll('.looks-anim-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
     bind('skinSearchBtn', 'click', function () { previewSearchedSkin($('skinSearchInput') ? $('skinSearchInput').value : ''); });
     bind('skinSearchInput', 'keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); previewSearchedSkin(e.target.value || ''); }
@@ -3508,7 +3900,7 @@
       showToast(state.looksFacingBack ? 'Showing the back (cape) view.' : 'Showing the front view.');
     });
     bind('looksBackPlayBtn', 'click', function () {
-      state.looksPreviewApply = null;
+      clearLooksSearch();
       switchTab('play');
     });
 
