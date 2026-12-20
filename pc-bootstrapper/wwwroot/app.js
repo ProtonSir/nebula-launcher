@@ -50,6 +50,12 @@
     dropdownView: 'main',
     packStep: 'Fetching pc-manifest.json...',
     packDoneCount: 0,
+    packPct: 0,
+    packMinimized: false,
+    installPulseTimer: null,
+    launching: false,
+    launchStep: 'Preparing launch...',
+    launchPct: 0,
     google: null,
     toastTimer: null
   };
@@ -1118,7 +1124,13 @@
 
   function switchTab(tabName, fromTour) {
     if (tabName === 'explore' && !state.installed) {
-      showToast('Install the modpack first to unlock Mods.');
+      if (state.installing) {
+        openPackModal();
+        showToast('Modpack download in progress...');
+      } else {
+        showToast('Install the modpack first to manage Mods.', true);
+        pulseInstallButton();
+      }
       return;
     }
     if (tabName === 'looks' && state.accounts.length === 0) {
@@ -1303,6 +1315,7 @@
 
   function startLocalRun() {
     state.running = true;
+    state.launching = true;
     state.phase = 'launching';
     state.runningPhaseLabel = 'Launching...';
     state.launchSeconds = 0;
@@ -1319,6 +1332,7 @@
     clearInterval(state.timerHandle);
     state.timerHandle = null;
     state.running = false;
+    state.launching = false;
     state.phase = phase || 'idle';
     state.runningPhaseLabel = 'Launching...';
     state.launchSeconds = 0;
@@ -1336,7 +1350,7 @@
     state.installing = !!s.installing;
     state.phase = s.phase || state.phase || 'idle';
     if (state.phase === 'launching' || state.phase === 'running') state.running = true;
-    else if (state.phase === 'stopped' || state.phase === 'idle') state.running = false;
+    else if ((state.phase === 'stopped' || state.phase === 'idle') && !state.launching) state.running = false;
     state.packVersion = s.packVersion || state.packVersion;
     state.mcVersion = s.mcVersion || state.mcVersion;
     state.fabricVersion = s.fabricVersion || state.fabricVersion;
@@ -1376,14 +1390,90 @@
     }
   }
 
+  function openPackModal() {
+    state.packMinimized = false;
+    var modal = $('packInstallModal');
+    if (modal) modal.classList.remove('hidden');
+    var pill = $('packMiniPill');
+    if (pill) pill.classList.add('hidden');
+  }
+
+  function hidePackProgress() {
+    state.packMinimized = false;
+    var modal = $('packInstallModal');
+    if (modal) modal.classList.add('hidden');
+    var pill = $('packMiniPill');
+    if (pill) pill.classList.add('hidden');
+  }
+
+  function renderPackPill() {
+    var step = $('packMiniStep');
+    if (step) step.textContent = state.packStep || 'Installing...';
+    var pctEl = $('packMiniPct');
+    if (pctEl) pctEl.textContent = Math.round(state.packPct || 0) + '%';
+    var bar = $('packMiniBar');
+    if (bar) bar.style.width = Math.max(0, Math.min(100, state.packPct || 0)) + '%';
+  }
+
+  function minimizePackModal() {
+    state.packMinimized = true;
+    var modal = $('packInstallModal');
+    if (modal) modal.classList.add('hidden');
+    renderPackPill();
+    var pill = $('packMiniPill');
+    if (pill) pill.classList.remove('hidden');
+  }
+
   function renderPackProgress(data) {
     state.packStep = data.stepLabel || state.packStep;
     var pct = Math.max(0, Math.min(100, Math.round(data.pct || 0)));
+    state.packPct = pct;
     $('packStepLabel').textContent = state.packStep;
     $('packPctLabel').textContent = pct + '%';
     $('packProgressBar').style.width = pct + '%';
-    if (data.total > 0) $('packFileCount').textContent = data.fileCount + ' / ' + data.total + ' mods';
-    else $('packFileCount').textContent = '';
+    var files = Math.max(0, Number(data.fileCount) || 0);
+    var total = Math.max(0, Number(data.total) || 0);
+    $('packFileCount').textContent = files + ' / ' + total + ' files';
+    renderPackPill();
+    // Every pack install or startup auto-sync must show live progress: open the modal unless minimized.
+    if (state.installing) {
+      if (state.packMinimized) $('packMiniPill').classList.remove('hidden');
+      else $('packInstallModal').classList.remove('hidden');
+    }
+  }
+
+  function pulseInstallButton() {
+    var btn = $('installPackBtn');
+    if (!btn) return;
+    btn.classList.remove('pulse-install');
+    void btn.offsetWidth;
+    btn.classList.add('pulse-install');
+    clearTimeout(state.installPulseTimer);
+    state.installPulseTimer = setTimeout(function () { btn.classList.remove('pulse-install'); }, 3000);
+  }
+
+  function showLaunchProgress(step, pct, detail) {
+    state.launching = true;
+    if (step) state.launchStep = step;
+    if (pct != null) state.launchPct = Math.max(0, Math.min(100, Math.round(pct)));
+    var m = $('launchProgressModal');
+    if (m) m.classList.remove('hidden');
+    var l = $('launchStepLabel');
+    if (l) l.textContent = state.launchStep;
+    var p = $('launchPctLabel');
+    if (p) p.textContent = Math.round(state.launchPct) + '%';
+    var b = $('launchProgressBar');
+    if (b) b.style.width = Math.max(0, Math.min(100, state.launchPct)) + '%';
+    if (detail) {
+      var d = $('launchDetailLabel');
+      if (d) d.textContent = detail;
+    }
+  }
+
+  function hideLaunchProgress() {
+    state.launching = false;
+    var m = $('launchProgressModal');
+    if (m) m.classList.add('hidden');
   }
 
   function handleEvent(name, data) {
@@ -1402,30 +1492,44 @@
         state.packDoneCount++;
         state.installed = true;
         state.installing = false;
-        $('packInstallModal').classList.add('hidden');
+        hidePackProgress();
         showToast(data.skipped ? 'PvP Practice v' + state.packVersion + ' is already up to date.' : 'PvP Practice v' + (data.packVersion || state.packVersion) + ' installed! Mods, Looks & Play unlocked.');
         advanceTourIfAt(0);
         break;
       case 'packFailed':
         state.installing = false;
-        $('packInstallModal').classList.add('hidden');
+        hidePackProgress();
         showToast(data.message || 'Install failed.', true);
+        break;
+      case 'launchProgress':
+        showLaunchProgress(data.stepLabel || state.launchStep || 'Preparing launch...', data.pct || 0, data.detail || '');
         break;
       case 'gamePhase':
         state.phase = data.phase || state.phase;
         if (data.phase === 'running') {
+          hideLaunchProgress();
           state.running = true;
           state.runningPhaseLabel = 'Running';
           updateTimerDom();
+          renderHomeState();
         } else if (data.phase === 'launching') {
+          if (data.pid && data.pid > 0) {
+            // Minecraft spawned: drop the launch progress modal and show Running + STOP clearly.
+            hideLaunchProgress();
+          } else {
+            showLaunchProgress('Preparing Minecraft ' + state.mcVersion + '...', state.launchPct || 0, '');
+          }
           state.running = true;
           state.runningPhaseLabel = 'Launching...';
           updateTimerDom();
+          renderHomeState();
         } else if (data.phase === 'stopped') {
+          hideLaunchProgress();
           stopLocalRun('stopped');
         }
         break;
       case 'gameExited':
+        hideLaunchProgress();
         state.phase = data.stopped ? 'stopped' : 'idle';
         if (!data.stopped) {
           if (data.exitCode && data.exitCode !== 0) showToast('Minecraft closed with exit code ' + data.exitCode + '.', true);
@@ -1499,20 +1603,43 @@
 
     // Install modpack
     bind('installPackBtn', 'click', function () {
-      if (state.installing) return;
+      // Never a silent click: an active download opens its progress modal again.
+      if (state.installing || state.packMinimized) {
+        state.installing = true;
+        openPackModal();
+        showToast('Modpack download in progress...');
+        return;
+      }
       state.installing = true;
+      state.packMinimized = false;
       state.packStep = 'Fetching pc-manifest.json...';
+      state.packPct = 0;
       $('packStepLabel').textContent = state.packStep;
       $('packPctLabel').textContent = '0%';
       $('packProgressBar').style.width = '0%';
-      $('packFileCount').textContent = '';
-      $('packInstallModal').classList.remove('hidden');
+      $('packFileCount').textContent = '0 / 0 files';
+      renderPackPill();
+      openPackModal();
       send('installPack', {}, 30 * 60 * 1000).catch(function (err) {
+        var msg = (err && err.message) || '';
+        if (/already running/i.test(msg)) {
+          // A startup auto-sync owns the install: show progress instead of an error.
+          state.installing = true;
+          openPackModal();
+          showToast('Modpack download in progress...');
+          return;
+        }
         state.installing = false;
-        $('packInstallModal').classList.add('hidden');
-        showToast(err.message, true);
+        hidePackProgress();
+        showToast(msg, true);
       });
     });
+
+    bind('packMinimizeBtn', 'click', function () {
+      minimizePackModal();
+      showToast('Download minimized. Click the progress pill to reopen it.');
+    });
+    bind('packMiniPill', 'click', function () { openPackModal(); });
 
     // Play / Stop
     bind('playGameBtn', 'click', function () {
@@ -1522,15 +1649,43 @@
         switchTab('accounts');
         return;
       }
-      if (!state.installed) { showToast('Install the modpack first.', true); return; }
-      if (state.running || state.installing) return;
+      if (state.installing || state.packMinimized) {
+        state.installing = true;
+        openPackModal();
+        showToast('Modpack download in progress...');
+        return;
+      }
+      if (!state.installed) {
+        showToast('Install the modpack first.', true);
+        pulseInstallButton();
+        return;
+      }
+      if (state.running || state.launching) {
+        showToast('Minecraft is already launching or running.');
+        return;
+      }
       startLocalRun();
       advanceTourIfAt(6);
       showToast(state.settings.launchBehavior === 'minimize' ? 'Launching Minecraft... Launcher will auto-hide & restore on exit.' : 'Launching Minecraft...');
-      send('play', {}, 15 * 60 * 1000).catch(function (err) {
+      send('play', {}, 15 * 60 * 1000).then(function (res) {
+        if (res && res.cancelled) {
+          hideLaunchProgress();
+          stopLocalRun('stopped');
+        }
+      }).catch(function (err) {
+        hideLaunchProgress();
         stopLocalRun('idle');
         showToast(err.message, true);
       });
+    });
+
+    bind('cancelLaunchBtn', 'click', function () {
+      showToast('Cancelling launch...');
+      send('cancelLaunch', {}, 30000).then(function () {
+        hideLaunchProgress();
+        stopLocalRun('stopped');
+        showToast('Launch cancelled.');
+      }).catch(function (err) { showToast(err.message, true); });
     });
 
     bind('stopGameBtn', 'click', function () {
@@ -1576,7 +1731,7 @@
     bind('sendFriendReqBtn', 'click', function () {
       var inp = $('addFriendInput');
       var name = (inp.value || '').trim();
-      if (!name) return;
+      if (!name) { showToast('Type a Minecraft IGN first.', true); try { inp.focus(); } catch (e) { } return; }
       var acc = getActiveAccount();
       if (!acc || !acc.googleLinked) { showToast('Link this account with Google first to add friends.', true); return; }
       inp.value = '';
@@ -1646,7 +1801,11 @@
     });
     bind('closeAccountsBtn', 'click', function () { switchTab('play'); });
 
-    // Customize background
+    // Customize background / quick home shortcuts (never dead buttons)
+    bind('openCustomizeBtn', 'click', function () { switchTab('customize'); });
+    bind('closeCustomizeBtn', 'click', function () { switchTab('play'); });
+    bind('quickModsBtn', 'click', function () { switchTab('explore'); });
+    bind('quickLooksBtn', 'click', function () { switchTab('looks'); });
     document.querySelectorAll('.color-theme-card').forEach(function (c) {
       c.addEventListener('click', function () {
         if (c.dataset.theme === 'auto') {
@@ -1953,6 +2112,14 @@
         installVisible: !$('installPackBtn').classList.contains('hidden'),
         packModalVisible: !$('packInstallModal').classList.contains('hidden'),
         packStep: $('packStepLabel').textContent,
+        packFileCount: $('packFileCount').textContent,
+        installing: !!state.installing,
+        packPillVisible: !$('packMiniPill').classList.contains('hidden'),
+        packMinimized: !!state.packMinimized,
+        installPulsing: $('installPackBtn').classList.contains('pulse-install'),
+        launchModalVisible: !$('launchProgressModal').classList.contains('hidden'),
+        launchStep: $('launchStepLabel').textContent,
+        launchPct: $('launchPctLabel').textContent,
         packDoneCount: state.packDoneCount,
         runningPhaseLabel: $('runningPhaseLabel').textContent,
         packVersion: state.packVersion,
@@ -1972,6 +2139,10 @@
       var el = $(id);
       if (el) el.click();
       return !!el;
+    },
+    emitEvent: function (name, data) {
+      handleEvent(name, data || {});
+      return true;
     }
   };
 

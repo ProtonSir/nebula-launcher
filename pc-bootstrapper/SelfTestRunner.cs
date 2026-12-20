@@ -126,6 +126,9 @@ public static class SelfTestRunner
         bool modsStillLocked = GetStr(s, "activeTab") != "explore" && GetStr(s, "toast").ToLowerInvariant().Contains("install the modpack");
         check("looks-unlocked-before-install-mods-still-locked", looksBeforeInstall && modsStillLocked,
             $"looksTabOpened={looksBeforeInstall}, looksUnlocked={GetBool(s, "looksUnlocked")}, activeTabAfterModsClick={GetStr(s, "activeTab")}, toast=\"{GetStr(s, "toast")}\"");
+        bool modsPulse = GetBool(s, "installPulsing");
+        check("mods-locked-pulses-install-button", modsPulse,
+            $"installButtonPulsing={modsPulse}, toast=\"{GetStr(s, "toast")}\"");
 
         // Add a second Local account. The first account becomes a side character on the carousel.
         await form.ExecuteScriptAsync("window.__pvpTest.click('navAccounts')");
@@ -177,8 +180,30 @@ public static class SelfTestRunner
         byte[] extraModBytes = Encoding.UTF8.GetBytes("USER-ADDED EXTRA MOD - keep me");
         File.WriteAllBytes(extraModPath, extraModBytes);
 
-        // Install the modpack with the real Install Modpack button.
-        await form.ExecuteScriptAsync("window.__pvpTest.click('installPackBtn')");
+        // Install Modpack: progress must always be visible, and clicking Install while installing=true
+        // must re-open the hidden modal (never a silent no-op). The user can minimize it to a corner pill.
+        // All steps run synchronously in one script so no bridge event can finish the install in between.
+        string progressRaw = await form.ExecuteScriptAsync(
+            "(function(){" +
+            "var m=document.getElementById('packInstallModal'), p=document.getElementById('packMiniPill');" +
+            "window.__pvpTest.click('installPackBtn');" +
+            "var openedOnStart=!m.classList.contains('hidden');" +
+            "m.classList.add('hidden');" +
+            "window.__pvpTest.emitEvent('packProgress',{stepLabel:'Test download step',pct:42,fileCount:3,total:27});" +
+            "var autoOpened=!m.classList.contains('hidden');" +
+            "var countText=document.getElementById('packFileCount').textContent;" +
+            "window.__pvpTest.click('packMinimizeBtn');" +
+            "var minimized=m.classList.contains('hidden')&&!p.classList.contains('hidden');" +
+            "window.__pvpTest.click('installPackBtn');" +
+            "var reopened=!m.classList.contains('hidden')&&p.classList.contains('hidden');" +
+            "return (openedOnStart&&autoOpened&&countText==='3 / 27 files'&&minimized&&reopened)?'true':('openedOnStart='+openedOnStart+',autoOpened='+autoOpened+',count='+countText+',minimized='+minimized+',reopened='+reopened);" +
+            "})()");
+        string progressDetail = "";
+        try { progressDetail = JsonSerializer.Deserialize<string>(progressRaw) ?? progressRaw; } catch { progressDetail = progressRaw; }
+        bool progressOk = progressDetail == "true";
+        check("install-modal-auto-shows-progress-and-reopens-on-click", progressOk,
+            progressOk ? "opened on start, auto-opened on packProgress (3 / 27 files), minimized to pill, re-opened on Install click while installing=true" : progressDetail);
+
         s = await WaitSnapshotAsync(form, x => GetBool(x, "installed") && GetInt(x, "packDoneCount") >= 1, 20 * 60 * 1000);
         bool installed = GetBool(s, "installed") && GetInt(s, "packDoneCount") >= 1;
         check("install-modpack-button-completes", installed,
@@ -204,6 +229,21 @@ public static class SelfTestRunner
         bool packState = modFiles > 0 && config.InstalledPackVersion.Length > 0;
         check("first-install-writes-pack-state", packState,
             $"game\\mods files={modFiles}, installed_pack_version={config.InstalledPackVersion}, installed_mc_version={config.InstalledMcVersion}, installed_fabric_version={config.InstalledFabricVersion}, game_dir={config.GameDir}");
+
+        // Launch progress (Minecraft / Fabric / Java 21 download) must show the live step and percent
+        // in the launch progress modal, and hide when the launch stops.
+        await form.ExecuteScriptAsync("window.__pvpTest.emitEvent('launchProgress', { stepLabel: 'Downloading Minecraft 1.21.11 assets...', pct: 42 })");
+        s = await SnapshotAsync(form);
+        bool launchVisible = GetBool(s, "launchModalVisible");
+        string launchStepShown = GetStr(s, "launchStep");
+        string launchPctShown = GetStr(s, "launchPct");
+        await form.ExecuteScriptAsync("window.__pvpTest.emitEvent('gamePhase', { phase: 'stopped' })");
+        await Task.Delay(150);
+        s = await SnapshotAsync(form);
+        bool launchHidden = !GetBool(s, "launchModalVisible");
+        bool launchShownOk = launchVisible && launchStepShown.Contains("Downloading Minecraft 1.21.11 assets") && launchPctShown == "42%" && launchHidden;
+        check("play-progress-events-display-visibly", launchShownOk,
+            $"launchModalVisible={launchVisible}, step=\"{launchStepShown}\", pct={launchPctShown}, hiddenAfterStop={launchHidden}");
 
         if (string.IsNullOrEmpty(options.TestGame))
         {

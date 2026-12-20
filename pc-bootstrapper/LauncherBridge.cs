@@ -16,6 +16,7 @@ public sealed class LauncherBridge : IDisposable
     private readonly Dictionary<string, (DateTime At, object Data)> _modCache = new();
     private LauncherConfig _config;
     private CancellationTokenSource? _installCts;
+    private CancellationTokenSource? _launchCts;
     private Process? _gameProcess;
     private string _phase = "idle";
     private bool _installing;
@@ -125,6 +126,9 @@ public sealed class LauncherBridge : IDisposable
 
             case "stopGame":
                 return await StopGameAsync();
+
+            case "cancelLaunch":
+                return CancelLaunch();
 
             case "addLocalAccount":
                 return DoAddLocal(GetString(d, "name"));
@@ -398,6 +402,8 @@ public sealed class LauncherBridge : IDisposable
         CancellationToken ct = _installCts.Token;
         _lastInstallSkipped = false;
         _lastInstallResult = "";
+        // Publish installing=true first so the UI shows the progress modal for manual installs and startup auto-sync.
+        SendEvent("state", BuildState());
         try
         {
             SendEvent("packProgress", new { stepLabel = "Fetching pc-manifest.json...", pct = 0, fileCount = 0, total = 0 });
@@ -452,6 +458,7 @@ public sealed class LauncherBridge : IDisposable
             _installing = false;
             _installCts?.Dispose();
             _installCts = null;
+            SendEvent("state", BuildState());
         }
     }
 
@@ -482,57 +489,108 @@ public sealed class LauncherBridge : IDisposable
             return new { started = true, pid = testProcess.Id };
         }
 
-        // Play also checks pc-manifest.json: a new pack_version is delta-updated before Minecraft starts.
-        // User-added mods, saves/ and tiers.txt are never touched by the pack sync.
+        _launchCts = new CancellationTokenSource();
+        CancellationToken launchToken = _launchCts.Token;
         try
         {
-            Log.Info("Play: checking pc-manifest.json for pack updates.");
-            await InstallFlowAsync();
-            managed = ManagedFilesStore.Load();
-            if (!IsPackInstalled(managed))
-                throw new InvalidOperationException("Install the modpack first.");
+            // Play also checks pc-manifest.json: a new pack_version is delta-updated before Minecraft starts.
+            // User-added mods, saves/ and tiers.txt are never touched by the pack sync.
+            try
+            {
+                Log.Info("Play: checking pc-manifest.json for pack updates.");
+                await InstallFlowAsync();
+                managed = ManagedFilesStore.Load();
+                if (!IsPackInstalled(managed))
+                    throw new InvalidOperationException("Install the modpack first.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Warn("Play auto-update check did not finish: " + ex.Message);
+            }
+            launchToken.ThrowIfCancellationRequested();
+
+            var sync = new SyncResult
+            {
+                PackVersion = managed.PackVersion,
+                MinecraftVersion = managed.MinecraftVersion,
+                FabricLoaderVersion = managed.FabricLoaderVersion,
+                CoreFileCount = managed.CoreFiles.Count,
+            };
+
+            var game = new GameRunner();
+            // Launch progress (Minecraft 1.21.11 / Fabric / Java 21) uses its own event so the UI
+            // shows the launch progress modal with a Cancel button until the game process spawns.
+            var installProgress = new Progress<ProgressUpdate>(u =>
+                SendEvent("launchProgress", new { stepLabel = u.Status, pct = (u.Fraction ?? 0) * 100 }));
+            SendEvent("gamePhase", new { phase = "launching", pid = 0 });
+            SendEvent("launchProgress", new { stepLabel = $"Installing Fabric {sync.FabricLoaderVersion} and checking Minecraft {sync.MinecraftVersion} + Java 21...", pct = 0 });
+            _phase = "launching";
+            InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, installProgress, launchToken);
+            _config.InstalledMcVersion = sync.MinecraftVersion;
+            _config.InstalledFabricVersion = sync.FabricLoaderVersion;
+            ConfigStore.Save(_config);
+
+            launchToken.ThrowIfCancellationRequested();
+            SendEvent("launchProgress", new { stepLabel = $"Launching Minecraft {sync.MinecraftVersion} (Fabric {sync.FabricLoaderVersion})...", pct = 100 });
+            int ramMb = RamCalc.Compute(_config.RamMb);
+            Process process = await game.BuildAndStartAsync(new LaunchSpec
+            {
+                Username = active.Name,
+                Uuid = active.Uuid,
+                VersionName = outcome.VersionName,
+                RamMb = ramMb,
+                Fullscreen = _config.Fullscreen,
+                ResWidth = _config.ResWidth,
+                ResHeight = _config.ResHeight,
+            }, launchToken);
+
+            _gameProcess = process;
+            _phase = "launching";
+            Log.Info("Minecraft process started. PID=" + process.Id);
+            SendEvent("gamePhase", new { phase = "launching", pid = process.Id });
+            _ = WatchGameAsync(process, 3000);
+            return new { started = true, pid = process.Id };
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            Log.Warn("Play auto-update check did not finish: " + ex.Message);
+            _phase = "stopped";
+            Log.Info("Launch cancelled by the user.");
+            SendEvent("gamePhase", new { phase = "stopped", pid = 0 });
+            SendEvent("toast", new { message = "Launch cancelled." });
+            return new { started = false, cancelled = true };
         }
-
-        var sync = new SyncResult
+        finally
         {
-            PackVersion = managed.PackVersion,
-            MinecraftVersion = managed.MinecraftVersion,
-            FabricLoaderVersion = managed.FabricLoaderVersion,
-            CoreFileCount = managed.CoreFiles.Count,
-        };
+            if (_launchCts != null)
+            {
+                _launchCts.Dispose();
+                _launchCts = null;
+            }
+        }
+    }
 
-        var game = new GameRunner();
-        var installProgress = new Progress<ProgressUpdate>(u =>
-            SendEvent("packProgress", new { stepLabel = u.Status, pct = (u.Fraction ?? 0) * 100, fileCount = 0, total = 0 }));
-        SendEvent("gamePhase", new { phase = "launching", pid = 0 });
-        _phase = "launching";
-        InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, installProgress, CancellationToken.None);
-        _config.InstalledMcVersion = sync.MinecraftVersion;
-        _config.InstalledFabricVersion = sync.FabricLoaderVersion;
-        ConfigStore.Save(_config);
-
-        int ramMb = RamCalc.Compute(_config.RamMb);
-        Process process = await game.BuildAndStartAsync(new LaunchSpec
+    private object CancelLaunch()
+    {
+        bool cancelled = false;
+        try
         {
-            Username = active.Name,
-            Uuid = active.Uuid,
-            VersionName = outcome.VersionName,
-            RamMb = ramMb,
-            Fullscreen = _config.Fullscreen,
-            ResWidth = _config.ResWidth,
-            ResHeight = _config.ResHeight,
-        }, CancellationToken.None);
-
-        _gameProcess = process;
-        _phase = "launching";
-        Log.Info("Minecraft process started. PID=" + process.Id);
-        SendEvent("gamePhase", new { phase = "launching", pid = process.Id });
-        _ = WatchGameAsync(process, 3000);
-        return new { started = true, pid = process.Id };
+            if (_launchCts != null && !_launchCts.IsCancellationRequested)
+            {
+                _launchCts.Cancel();
+                cancelled = true;
+            }
+            if (_installing && _installCts != null && !_installCts.IsCancellationRequested)
+            {
+                _installCts.Cancel();
+                cancelled = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Cancel launch: " + ex.Message);
+        }
+        Log.Info("Cancel launch requested. cancelled=" + cancelled);
+        return new { cancelled };
     }
 
     private async Task WatchGameAsync(Process process, int launchingDelayMs)
@@ -1061,6 +1119,7 @@ public sealed class LauncherBridge : IDisposable
     public void Dispose()
     {
         try { _installCts?.Cancel(); } catch { }
+        try { _launchCts?.Cancel(); } catch { }
         _google.Dispose();
         Log.Info("Bridge disposed.");
     }

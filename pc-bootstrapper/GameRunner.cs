@@ -97,7 +97,7 @@ public sealed class GameRunner
         var fileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
         {
             double? fraction = e.TotalTasks > 0 ? (double)e.ProgressedTasks / e.TotalTasks : null;
-            progress.Report(new ProgressUpdate($"Checking game files ({e.ProgressedTasks}/{e.TotalTasks})...", fraction));
+            progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files and Java 21 ({e.ProgressedTasks}/{e.TotalTasks})...", fraction));
         });
 
         var byteProgress = new Progress<ByteProgress>(e =>
@@ -105,7 +105,7 @@ public sealed class GameRunner
             string done = FormatMb(e.ProgressedBytes);
             string total = FormatMb(e.TotalBytes);
             double? fraction = e.TotalBytes > 0 ? (double)e.ProgressedBytes / e.TotalBytes : null;
-            progress.Report(new ProgressUpdate($"Downloading game files... {done} / {total} MB", fraction));
+            progress.Report(new ProgressUpdate($"Downloading Minecraft {pack.MinecraftVersion} assets... {done} / {total} MB", fraction));
         });
 
         Exception? lastError = null;
@@ -126,7 +126,7 @@ public sealed class GameRunner
                 string versionName = await fabricInstaller.Install(pack.MinecraftVersion, pack.FabricLoaderVersion, _path);
                 Log.Info("Fabric version profile: " + versionName);
 
-                progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files...", 0));
+                progress.Report(new ProgressUpdate($"Checking Minecraft {pack.MinecraftVersion} files and Java 21 runtime...", 0));
                 await _launcher.InstallAsync(versionName, fileProgress, byteProgress, ct);
                 Log.Info("Minecraft and Java runtime files are ready.");
                 return new InstallOutcome(versionName, true);

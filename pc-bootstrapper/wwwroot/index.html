@@ -319,6 +319,15 @@
       will-change: transform, opacity;
       opacity: 0;
     }
+
+    /* Attention pulse for the Install Modpack button (locked Mods feedback) */
+    @keyframes installPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(229, 57, 79, 0.75), 0 4px 18px rgba(229, 57, 79, 0.28); transform: scale(1); }
+      50% { box-shadow: 0 0 0 12px rgba(229, 57, 79, 0), 0 8px 30px rgba(229, 57, 79, 0.65); transform: scale(1.05); }
+    }
+    .pulse-install {
+      animation: installPulse 0.9s ease-in-out 3;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col custom-cursor-on">
@@ -1048,8 +1057,31 @@
       <div class="space-y-2">
         <div class="flex justify-between text-xs"><span id="packStepLabel" class="text-white font-medium">Fetching pc-manifest.json...</span><span id="packPctLabel" class="font-mono font-bold text-[#e5394f]">0%</span></div>
         <div class="h-2.5 rounded-full bg-[#141b2c] overflow-hidden"><div id="packProgressBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#f5b942] w-0 transition-all duration-150"></div></div>
-        <div class="flex justify-between text-[11px] text-[#8f9bb3]"><span id="packFileCount">0 / 27 mods</span><span>Modrinth CDN</span></div>
+        <div class="flex justify-between text-[11px] text-[#8f9bb3]"><span id="packFileCount">0 / 0 files</span><span>Modrinth CDN</span></div>
       </div>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="packMinimizeBtn" class="px-3.5 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Minimize to Corner</button>
+        <span class="text-[10px] text-[#8f9bb3]">Keep browsing other tabs while this runs</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Launch Progress Modal (Minecraft / Fabric / Java 21 download before the game starts) -->
+  <div id="launchProgressModal" class="hidden fixed inset-0 z-[71] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md pvp-card border-[#e5394f]/50 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl btn-crimson flex items-center justify-center text-lg">&#9654;</div>
+        <div>
+          <h3 class="font-display text-xl font-bold text-white">Launching PvP Practice</h3>
+          <p class="text-xs text-[#8f9bb3]">First launch downloads Minecraft, Fabric and Java 21. This can take 1-3 minutes.</p>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs"><span id="launchStepLabel" class="text-white font-medium">Preparing launch...</span><span id="launchPctLabel" class="font-mono font-bold text-[#e5394f]">0%</span></div>
+        <div class="h-2.5 rounded-full bg-[#141b2c] overflow-hidden"><div id="launchProgressBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#f5b942] w-0 transition-all duration-150"></div></div>
+        <div class="flex justify-between text-[11px] text-[#8f9bb3]"><span id="launchDetailLabel">Minecraft 1.21.11 &bull; Fabric 0.20.1 &bull; Java 21</span><span>CmlLib</span></div>
+      </div>
+      <button id="cancelLaunchBtn" class="w-full py-2.5 rounded-xl btn-ghost-pvp text-xs font-bold text-[#ff6b7d] cursor-pointer">Cancel Launch</button>
     </div>
   </div>
 
@@ -1132,6 +1164,13 @@
       </div>
     </div>
   </div>
+
+  <!-- Minimized pack progress pill (bottom bar) -->
+  <button id="packMiniPill" class="hidden fixed bottom-4 left-4 z-[75] px-4 py-3 rounded-xl bg-[#101624] border border-[#e5394f]/55 shadow-2xl text-left cursor-pointer max-w-xs">
+    <div class="flex items-center gap-2 text-xs font-bold text-white"><span class="w-2 h-2 rounded-full bg-[#f5b942] animate-pulse"></span><span>Installing PvP Practice</span><span id="packMiniPct" class="ml-auto font-mono text-[#e5394f]">0%</span></div>
+    <div class="text-[10px] text-[#8f9bb3] mt-1 truncate" id="packMiniStep">Fetching pc-manifest.json...</div>
+    <div class="h-1.5 rounded-full bg-[#141b2c] overflow-hidden mt-1.5"><div id="packMiniBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#f5b942] w-0 transition-all duration-150"></div></div>
+  </button>
 
   <!-- Toast -->
   <div id="toast" class="hidden fixed bottom-5 right-5 z-[80] px-4 py-3 rounded-xl bg-[#101624] border border-[#e5394f]/45 shadow-2xl text-xs font-semibold text-white flex items-center gap-2.5 max-w-sm">
