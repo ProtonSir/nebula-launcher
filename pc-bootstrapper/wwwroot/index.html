@@ -922,7 +922,7 @@
                   <button id="looksModeSavedBtn" class="looks-seg-btn">Saved <span id="looksSavedCount" class="px-1.5 py-0.2 rounded-full bg-white/10 text-[10px] font-bold text-white">0</span></button>
                   <button id="looksModeDiscoverBtn" class="looks-seg-btn active">Discover</button>
                 </div>
-                <span id="looksLibraryHint" class="text-[11px] text-[#8f9bb3] hidden xl:inline">18 PvP Skins</span>
+                <span id="looksLibraryHint" class="text-[11px] text-[#8f9bb3] hidden xl:inline">60+ Popular Skins</span>
               </div>
             </div>
 
@@ -940,8 +940,9 @@
                 <button type="button" data-skin-style="Classic" class="looks-style-chip">Classic</button>
               </div>
               <div id="skinSearchResult" class="hidden shrink-0"></div>
-              <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+              <div id="skinScrollWrap" class="flex-1 min-h-0 overflow-y-auto pr-1">
                 <div class="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-4 gap-2.5" id="skinPresetGrid"></div>
+                <div id="skinScrollFooter" class="py-2.5 text-center text-[11px] text-[#8f9bb3] hidden"></div>
               </div>
             </div>
 
@@ -958,7 +959,13 @@
           </div>
 
           <div class="col-span-5 min-w-0 pvp-card p-3 flex flex-col items-center text-center min-h-0 overflow-hidden">
-            <div class="text-[11px] text-[#8f9bb3] uppercase tracking-wider font-bold mb-1.5 shrink-0">Live Preview (Drag to Rotate)</div>
+            <div class="w-full flex items-center justify-between gap-2 mb-1.5 shrink-0 px-0.5">
+              <div class="text-[10px] text-[#8f9bb3] uppercase tracking-wider font-bold">Live Preview &bull; Drag</div>
+              <div class="flex items-center gap-1">
+                <button type="button" id="looksRemoveSkinBtn" title="Reset skin to default" class="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-[#e5394f]/20 border border-white/10 hover:border-[#e5394f]/40 text-[10px] font-semibold text-[#8f9bb3] hover:text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Remove Skin</button>
+                <button type="button" id="looksRemoveCapeBtn" title="Remove equipped cape" class="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-[#e5394f]/20 border border-white/10 hover:border-[#e5394f]/40 text-[10px] font-semibold text-[#8f9bb3] hover:text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Remove Cape</button>
+              </div>
+            </div>
             <div id="looksPreviewBox" class="flex-1 min-h-[140px] w-full max-w-[260px] flex items-center justify-center p-2 rounded-2xl bg-[#070a12]/90 border border-white/10 mb-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
               <canvas id="looksSkinCanvas" width="240" height="320" style="display:block;height:100%;max-height:276px;width:auto;max-width:100%;aspect-ratio:3/4;cursor:grab"></canvas>
             </div>
@@ -974,7 +981,10 @@
               <button id="looksFlipBtn" class="px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Front / Back (Cape)</button>
               <button id="looksApplySearchBtn" class="hidden px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Apply Previewed</button>
             </div>
-            <div class="text-sm font-bold text-white leading-tight shrink-0" id="looksActiveSummary">ProtonSir Crimson &bull; Obsidian Crown</div>
+            <div class="text-sm font-bold text-white leading-tight shrink-0 flex items-center justify-center gap-1.5 max-w-full">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#2fc96b] shrink-0" title="Currently active"></span>
+              <span id="looksActiveSummary" class="truncate">ProtonSir Crimson &bull; Obsidian Crown</span>
+            </div>
             <div class="text-[11px] text-[#8f9bb3] mt-0.5 shrink-0" id="looksPreviewNote">Selected skin &amp; cape apply to this account.</div>
             <button id="looksBackPlayBtn" class="mt-2 px-4 py-1.5 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer shrink-0">Apply &amp; Return to Play</button>
           </div>

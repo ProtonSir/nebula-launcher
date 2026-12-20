@@ -53,6 +53,7 @@
     looksSubTab: 'skins',
     looksMode: 'discover',
     looksStyleFilter: 'All',
+    looksVisibleSkins: 20,
     looksAnimMode: 'idle',
     savedSkins: [],
     savedCapes: [],
@@ -144,6 +145,7 @@
   // Curated real Minecraft skin gallery (thumbnails from mc-heads.net, applied via
   // mc-heads.net/skin then stored locally as a custom PNG).
   var skinPresets = [
+    // Tier 1: Most Popular PvP & Iconic Creators (also used as offline fallback top 18)
     { id: 'technoblade', name: 'Technoblade', tag: 'PvP Legend', ign: 'Technoblade' },
     { id: 'clownpierce', name: 'ClownPierce', tag: 'PvP Legend', ign: 'ClownPierce' },
     { id: 'marlow', name: 'Marlow', tag: 'MCTiers', ign: 'Marlowww' },
@@ -161,7 +163,50 @@
     { id: 'georgenotfound', name: 'GeorgeNotFound', tag: 'Popular', ign: 'GeorgeNotFound' },
     { id: 'sapnap', name: 'Sapnap', tag: 'Popular', ign: 'Sapnap' },
     { id: 'philza', name: 'Philza', tag: 'Classic', ign: 'Philza' },
-    { id: 'captainsparkles', name: 'CaptainSparklez', tag: 'Classic', ign: 'CaptainSparklez' }
+    { id: 'captainsparkles', name: 'CaptainSparklez', tag: 'Classic', ign: 'CaptainSparklez' },
+    // Tier 2: Extended Online Popular Library (loaded progressively via infinite scroll)
+    { id: 'flamefrags', name: 'FlameFrags', tag: 'MCTiers', ign: 'FlameFrags' },
+    { id: 'wemmbu', name: 'Wemmbu', tag: 'PvP', ign: 'Wemmbu' },
+    { id: 'rekrap2', name: 'Rekrap2', tag: 'Popular', ign: 'Rekrap2' },
+    { id: 'parrotx2', name: 'ParrotX2', tag: 'Popular', ign: 'ParrotX2' },
+    { id: 'spokeishere', name: 'SpokeIsHere', tag: 'Popular', ign: 'SpokeIsHere' },
+    { id: 'branzy', name: 'Branzy', tag: 'PvP', ign: 'Branzy' },
+    { id: 'vitalasy', name: 'Vitalasy', tag: 'PvP', ign: 'Vitalasy' },
+    { id: 'ashswag', name: 'Ashswag', tag: 'PvP', ign: 'Ashswag' },
+    { id: 'manepear', name: 'ManePear', tag: 'MCTiers', ign: 'ManePear' },
+    { id: 'minemanner', name: 'Minemanner', tag: 'MCTiers', ign: 'Minemanner' },
+    { id: 'stimpy', name: 'Stimpy', tag: 'PvP Legend', ign: 'Stimpy' },
+    { id: 'huahwi', name: 'Huahwi', tag: 'PvP Legend', ign: 'Huahwi' },
+    { id: 'dantd', name: 'DanTDM', tag: 'Classic', ign: 'DanTDM' },
+    { id: 'stampy', name: 'Stampy', tag: 'Classic', ign: 'stampylonghead' },
+    { id: 'skeppy', name: 'Skeppy', tag: 'Popular', ign: 'Skeppy' },
+    { id: 'badboyhalo', name: 'BadBoyHalo', tag: 'Popular', ign: 'BadBoyHalo' },
+    { id: 'tommyinnit', name: 'TommyInnit', tag: 'Popular', ign: 'TommyInnit' },
+    { id: 'tubbo', name: 'Tubbo', tag: 'Popular', ign: 'Tubbo_' },
+    { id: 'ranboo', name: 'Ranboo', tag: 'Popular', ign: 'Ranboo' },
+    { id: 'wilbur', name: 'WilburSoot', tag: 'Popular', ign: 'WilburSoot' },
+    { id: 'quackity', name: 'Quackity', tag: 'Popular', ign: 'Quackity' },
+    { id: 'fundy', name: 'Fundy', tag: 'Popular', ign: 'Fundy' },
+    { id: 'punz', name: 'Punz', tag: 'PvP', ign: 'Punz' },
+    { id: 'antfrost', name: 'Antfrost', tag: 'PvP', ign: 'Antfrost' },
+    { id: 'wallibear', name: 'Wallibear', tag: 'PvP', ign: 'Wallibear' },
+    { id: 'hannahxxrose', name: 'Hannahxxrose', tag: 'PvP', ign: 'hannahxxrose' },
+    { id: 'gamerboy80', name: 'Gamerboy80', tag: 'PvP Legend', ign: 'gamerboy80' },
+    { id: 'purpled2', name: 'Astelic', tag: 'PvP', ign: 'Astelic' },
+    { id: 'sammygreen', name: 'SammyGreen', tag: 'PvP', ign: 'SammyGreen' },
+    { id: 'bombies', name: 'Bombies', tag: 'PvP', ign: 'Bombies' },
+    { id: 'kier', name: 'Kier', tag: 'Popular', ign: 'Kier' },
+    { id: 'dev', name: 'Dev', tag: 'Popular', ign: 'Dev' },
+    { id: 'wisp', name: 'Wisp', tag: 'PvP', ign: 'Wisp' },
+    { id: 'nestorio', name: 'xNestorio', tag: 'PvP Legend', ign: 'xNestorio' },
+    { id: 'prestonplayz', name: 'PrestonPlayz', tag: 'Classic', ign: 'PrestonPlayz' },
+    { id: 'lachlan', name: 'Lachlan', tag: 'Classic', ign: 'Lachlan' },
+    { id: 'mumbo', name: 'MumboJumbo', tag: 'Classic', ign: 'MumboJumbo' },
+    { id: 'grian', name: 'Grian', tag: 'Classic', ign: 'Grian' },
+    { id: 'etho', name: 'EthosLab', tag: 'Classic', ign: 'Etho' },
+    { id: 'ssundee', name: 'SSundee', tag: 'Classic', ign: 'SSundee' },
+    { id: 'jeromeasf', name: 'JeromeASF', tag: 'Classic', ign: 'JeromeASF' },
+    { id: 'skythekid', name: 'SkyDoesMC', tag: 'Classic', ign: 'SkythekidRS' }
   ];
 
   // Real cape library: every cape is drawn as pixel art (64x32 texture + 10x16 preview).
@@ -2660,8 +2705,18 @@
     var acc = getActiveAccount();
     var activeSkinId = acc ? (acc.skin || 'crimson') : 'crimson';
     var activeCapeId = acc ? (acc.cape || 'obsidian') : 'obsidian';
-    var isSavedMode = state.looksMode === 'saved';
     var isCapesTab = state.looksSubTab === 'capes';
+
+    // Default to Discover cleanly if the active Saved list is empty.
+    if (state.looksMode === 'saved') {
+      var hasSaved = isCapesTab ? state.savedCapes.length > 0 : state.savedSkins.length > 0;
+      if (!hasSaved) {
+        state.looksMode = 'discover';
+        if ($('looksModeSavedBtn')) $('looksModeSavedBtn').classList.remove('active');
+        if ($('looksModeDiscoverBtn')) $('looksModeDiscoverBtn').classList.add('active');
+      }
+    }
+    var isSavedMode = state.looksMode === 'saved';
 
     var savedCountEl = $('looksSavedCount');
     if (savedCountEl) savedCountEl.textContent = isCapesTab ? state.savedCapes.length : state.savedSkins.length;
@@ -2673,9 +2728,11 @@
     if (capeSearchRow) capeSearchRow.classList.toggle('hidden', isSavedMode);
 
     var sGrid = $('skinPresetGrid');
+    var sFooter = $('skinScrollFooter');
     if (isSavedMode) {
+      if (sFooter) sFooter.classList.add('hidden');
       var list = state.savedSkins.slice();
-      if (!list.length && !(acc && acc.skin === 'custom' && acc.skinUrl)) {
+      if (!list.length) {
         sGrid.innerHTML = '<div class="col-span-full pvp-surface p-7 text-center space-y-2">' +
           '<div class="text-sm font-bold text-white">No Saved Skins Yet</div>' +
           '<p class="text-xs text-[#8f9bb3]">Click &#9733; Save on any Discover skin or upload your own .png skin — custom uploads are always saved here automatically.</p></div>';
@@ -2697,7 +2754,10 @@
       var filteredSkins = skinPresets.filter(function (s) {
         return state.looksStyleFilter === 'All' || s.tag === state.looksStyleFilter;
       });
-      sGrid.innerHTML = filteredSkins.map(function (s) {
+      var isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+      var cap = isOffline ? Math.min(18, filteredSkins.length) : Math.min(state.looksVisibleSkins || 20, filteredSkins.length);
+      var visibleSkins = filteredSkins.slice(0, cap);
+      sGrid.innerHTML = visibleSkins.map(function (s) {
         var on = activeSkinId === s.id;
         var saved = isSkinSaved(s.ign);
         var fallback = makeFallbackHeadUrl(s.name);
@@ -2710,10 +2770,18 @@
           '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag) + '</div></button>' +
           '<button type="button" data-save-skin-ign="' + esc(s.ign) + '" data-save-skin-name="' + esc(s.name) + '" data-save-skin-tag="' + esc(s.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Skin') + '" class="save-skin-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button></div>';
       }).join('');
-      if (acc && acc.skin === 'custom' && acc.skinUrl && state.looksStyleFilter === 'All') {
-        sGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-skin-custom="1" class="skin-pick-btn p-2.5 rounded-xl bg-white/[0.09] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-left cursor-pointer transition">' +
-          '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(acc.skinUrl) + '" alt="" class="h-24 object-contain" /></div>' +
-          '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Skin</div><div class="text-[10px] text-[#2fc96b]">Active Now</div></button>');
+      if (sFooter) {
+        sFooter.classList.remove('hidden');
+        if (isOffline) {
+          sFooter.textContent = 'Offline mode — showing ' + visibleSkins.length + ' built-in popular skins.';
+        } else if (visibleSkins.length < filteredSkins.length) {
+          sFooter.textContent = 'Showing ' + visibleSkins.length + ' of ' + filteredSkins.length + ' popular skins • Scroll down to load more…';
+        } else {
+          sFooter.textContent = 'Showing all ' + filteredSkins.length + ' popular skins • Search any username above for more.';
+        }
+      }
+      if ($('looksLibraryHint') && !isCapesTab) {
+        $('looksLibraryHint').textContent = isOffline ? (visibleSkins.length + ' Offline Skins') : (filteredSkins.length + ' Popular Skins');
       }
     }
     bindImageFallbacks(sGrid);
@@ -2739,35 +2807,39 @@
         }).join('');
       }
     } else {
-      cGrid.innerHTML = capePresets.map(function (c) {
+      var discoverCapes = capePresets.filter(function (c) { return c.id !== 'none'; });
+      cGrid.innerHTML = discoverCapes.map(function (c) {
         var on = activeCapeId === c.id;
         var saved = isCapeSaved(c.id);
         var prev = makeCapePreviewUrl(c.id);
         return '<div class="relative group">' +
           '<button type="button" data-cape="' + c.id + '" class="cape-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
           '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden">' +
-          (c.id === 'none' ? '<span class="text-[10px] font-bold text-[#8f9bb3] uppercase">No Cape</span>' : '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />') +
+          '<img src="' + prev + '" alt="" style="width:40px;height:64px;image-rendering:pixelated" />' +
           '</div><div class="text-xs font-bold text-white truncate">' + esc(c.name) + '</div><div class="text-[10px] text-[#8f9bb3] truncate">' + esc(c.tag) + '</div></button>' +
-          (c.id !== 'none' ? '<button type="button" data-save-cape-id="' + esc(c.id) + '" data-save-cape-name="' + esc(c.name) + '" data-save-cape-tag="' + esc(c.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Cape') + '" class="save-cape-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button>' : '') +
+          '<button type="button" data-save-cape-id="' + esc(c.id) + '" data-save-cape-name="' + esc(c.name) + '" data-save-cape-tag="' + esc(c.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Cape') + '" class="save-cape-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button>' +
           '</div>';
       }).join('');
-      if (acc && acc.cape === 'custom' && acc.capeUrl) {
-        cGrid.insertAdjacentHTML('afterbegin', '<button type="button" data-cape-custom="1" class="cape-pick-btn p-2.5 rounded-xl bg-white/[0.09] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-left cursor-pointer transition">' +
-          '<div class="w-full h-20 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><div style="width:40px;height:64px;overflow:hidden;position:relative"><img src="' + esc(acc.capeUrl) + '" alt="" style="position:absolute;left:-4px;top:-4px;width:256px;height:128px;image-rendering:pixelated" /></div></div>' +
-          '<div class="text-xs font-bold text-white truncate">Uploaded / Applied Cape</div><div class="text-[10px] text-[#2fc96b]">Active Now</div></button>');
+      if ($('looksLibraryHint') && isCapesTab) {
+        $('looksLibraryHint').textContent = discoverCapes.length + ' Capes';
       }
     }
 
+    var rmSkinBtn = $('looksRemoveSkinBtn');
+    if (rmSkinBtn) rmSkinBtn.disabled = !acc || (activeSkinId === 'crimson' && !state.looksSkinPreviewUrl);
+    var rmCapeBtn = $('looksRemoveCapeBtn');
+    if (rmCapeBtn) rmCapeBtn.disabled = !acc || (activeCapeId === 'none' && !state.looksCapePreviewUrl);
+
     var skinName = '';
-    if (activeSkinId === 'custom') skinName = 'Uploaded / Applied Skin';
+    if (activeSkinId === 'custom') skinName = 'Custom Skin (Active)';
     else {
       for (var i = 0; i < legacySkinPalettes.length; i++) if (legacySkinPalettes[i].id === activeSkinId) skinName = legacySkinPalettes[i].name;
       if (!skinName) for (var i2 = 0; i2 < skinPresets.length; i2++) if (skinPresets[i2].id === activeSkinId) skinName = skinPresets[i2].name;
     }
     if (!skinName) skinName = legacySkinPalettes[0].name;
-    var capeName = 'Custom Cape';
+    var capeName = 'No Cape';
     for (var j = 0; j < capePresets.length; j++) if (capePresets[j].id === activeCapeId) capeName = capePresets[j].name;
-    if (activeCapeId === 'custom') capeName = 'Uploaded / Applied Cape';
+    if (activeCapeId === 'custom') capeName = 'Custom Cape (Active)';
     $('looksActiveSummary').textContent = skinName + ' \u2022 ' + capeName;
     var note = $('looksPreviewNote');
     if (note) {
@@ -3970,7 +4042,6 @@
       if (sp) sp.classList.toggle('hidden', isCapes);
       if (cp) cp.classList.toggle('hidden', !isCapes);
       triggerRightPanelAnim(isCapes ? cp : sp);
-      if ($('looksLibraryHint')) $('looksLibraryHint').textContent = isCapes ? '12 PvP Capes' : '18 PvP Skins';
       if ($('looksTabSkinsBtn')) $('looksTabSkinsBtn').classList.toggle('active', !isCapes);
       if ($('looksTabCapesBtn')) $('looksTabCapesBtn').classList.toggle('active', isCapes);
       renderLooks();
@@ -3987,10 +4058,48 @@
     bind('looksTabCapesBtn', 'click', function () { setLooksSubTab('capes'); });
     bind('looksModeSavedBtn', 'click', function () { setLooksMode('saved'); });
     bind('looksModeDiscoverBtn', 'click', function () { setLooksMode('discover'); });
+    bind('looksRemoveSkinBtn', 'click', function () {
+      var acc = getActiveAccount();
+      if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+      clearLooksSearch('skin');
+      state.looksSkinPreviewUrl = '';
+      send('setSkin', { accountId: acc.id, skin: 'crimson' }).then(function () {
+        renderLooks();
+        showToast('Skin reset to default.');
+      }).catch(function (err) { showToast(err.message || 'Could not reset skin.', true); });
+    });
+    bind('looksRemoveCapeBtn', 'click', function () {
+      var acc = getActiveAccount();
+      if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+      clearLooksSearch('cape');
+      state.looksCapePreviewUrl = '';
+      send('setCape', { accountId: acc.id, cape: 'none' }).then(function () {
+        renderLooks();
+        showToast('Cape removed.');
+      }).catch(function (err) { showToast(err.message || 'Could not remove cape.', true); });
+    });
+    var skinScrollWrap = $('skinScrollWrap');
+    if (skinScrollWrap) {
+      skinScrollWrap.addEventListener('scroll', function () {
+        if (state.looksMode !== 'discover' || state.looksSubTab !== 'skins') return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        var nearBottom = skinScrollWrap.scrollTop + skinScrollWrap.clientHeight >= skinScrollWrap.scrollHeight - 120;
+        if (!nearBottom) return;
+        var filteredCount = skinPresets.filter(function (s) {
+          return state.looksStyleFilter === 'All' || s.tag === state.looksStyleFilter;
+        }).length;
+        if ((state.looksVisibleSkins || 20) < filteredCount) {
+          state.looksVisibleSkins = Math.min(filteredCount, (state.looksVisibleSkins || 20) + 16);
+          renderLooks();
+        }
+      });
+    }
     document.querySelectorAll('.looks-style-chip').forEach(function (btn) {
       markBound(btn, 'click');
       btn.addEventListener('click', function () {
         state.looksStyleFilter = btn.dataset.skinStyle || 'All';
+        state.looksVisibleSkins = 20;
+        if ($('skinScrollWrap')) $('skinScrollWrap').scrollTop = 0;
         document.querySelectorAll('.looks-style-chip').forEach(function (b) {
           b.classList.toggle('active', b === btn);
         });
