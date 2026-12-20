@@ -347,6 +347,37 @@
       #skinPresetGrid, #capePresetGrid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
       #accountsGrid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
     }
+
+    /* Smooth 0.5s Blur-Dissolve Transition for Right Panel (Synced with Hero) */
+    @keyframes panelBlurIn {
+      0% { opacity: 0; transform: translateY(8px); filter: blur(5px); }
+      100% { opacity: 1; transform: translateY(0); filter: blur(0px); }
+    }
+    .right-panel-anim {
+      animation: panelBlurIn 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: opacity, transform, filter;
+    }
+
+    /* Integrated Custom Window Controls (FastClient Style) */
+    .win-ctrl-btn {
+      width: 34px;
+      height: 32px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #8f9bb3;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      cursor: pointer;
+    }
+    .win-ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+    .win-ctrl-btn.win-close:hover {
+      background: #e5394f;
+      color: #ffffff;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col custom-cursor-on">
@@ -357,8 +388,8 @@
   <!-- Main Launcher Shell (Full-Width Desktop App Frame: 1080p / 1440p / 4K / 8K) -->
   <div class="flex-1 flex flex-col w-full min-h-0 overflow-x-hidden select-none">
 
-    <!-- Top Glass Navbar (Balanced 3-Zone Edge-to-Edge Header) -->
-    <header class="sticky top-0 z-30 h-16 px-5 lg:px-7 bg-[#090c15]/90 backdrop-blur-md border-b border-[#222c41] grid grid-cols-[1fr_auto_1fr] items-center gap-4 shrink-0">
+    <!-- Top Integrated Custom Titlebar + Navbar (FastClient Style) -->
+    <header id="appHeader" class="sticky top-0 z-30 h-16 pl-5 pr-3 lg:pl-7 lg:pr-4 bg-[#090c15]/92 backdrop-blur-md border-b border-[#222c41] grid grid-cols-[1fr_auto_1fr] items-center gap-4 shrink-0">
       <!-- Left: Brand -->
       <div class="flex items-center justify-self-start min-w-0">
         <button id="brandHomeBtn" class="flex items-center gap-2.5 cursor-pointer shrink-0 whitespace-nowrap">
@@ -462,6 +493,20 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Integrated Window Controls (Minimize / Maximize / Close) -->
+        <div class="w-px h-5 bg-[#222c41] mx-1 shrink-0"></div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button id="winMinBtn" title="Minimize" class="win-ctrl-btn" aria-label="Minimize">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2" y1="6" x2="10" y2="6"/></svg>
+          </button>
+          <button id="winMaxBtn" title="Maximize / Restore" class="win-ctrl-btn" aria-label="Maximize">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg>
+          </button>
+          <button id="winCloseBtn" title="Close" class="win-ctrl-btn win-close" aria-label="Close">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>
+          </button>
         </div>
       </div>
     </header>

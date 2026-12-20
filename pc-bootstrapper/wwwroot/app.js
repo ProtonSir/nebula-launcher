@@ -1339,6 +1339,15 @@
 
   // ------------------------------------------------------------------ right panel: leaderboard / profile / friends
 
+  var lastRightPanelKey = '';
+
+  function triggerRightPanelAnim(panelEl) {
+    if (!panelEl) return;
+    panelEl.classList.remove('right-panel-anim');
+    void panelEl.offsetWidth;
+    panelEl.classList.add('right-panel-anim');
+  }
+
   function renderRightPanel() {
     var acc = getActiveAccount();
     var lbPanel = $('rightPanelLeaderboard');
@@ -1352,20 +1361,29 @@
 
     if ((!acc || !acc.googleLinked) && state.rightPrimary === 'profile') state.rightPrimary = 'leaderboard';
 
+    var nextRightKey = (acc ? acc.id : 'none') + '|' + state.rightTab + '|' + state.rightPrimary + '|' + state.lbFilter;
+    var shouldAnim = (lastRightPanelKey !== '' && lastRightPanelKey !== nextRightKey);
+    lastRightPanelKey = nextRightKey;
+
     lbPanel.classList.add('hidden');
     profPanel.classList.add('hidden');
     frPanel.classList.add('hidden');
 
+    var shownPanel = lbPanel;
     if (state.rightTab === 'friends') {
       frPanel.classList.remove('hidden');
+      shownPanel = frPanel;
       renderFriends();
     } else if (state.rightPrimary === 'profile' && acc && acc.googleLinked) {
       profPanel.classList.remove('hidden');
+      shownPanel = profPanel;
       renderProfile(acc);
     } else {
       lbPanel.classList.remove('hidden');
+      shownPanel = lbPanel;
       renderLeaderboard();
     }
+    if (shouldAnim) triggerRightPanelAnim(shownPanel);
 
     var isProfilePrimary = !!(acc && acc.googleLinked && state.rightPrimary === 'profile');
     mainTitle.textContent = isProfilePrimary ? 'My Profile' : 'Leaderboard';
@@ -3645,6 +3663,23 @@
     bind('tourSkipBtn', 'click', function () { endTour(false); });
     bind('tourPrevBtn', 'click', prevTourStep);
     bind('tourNextFallback', 'click', nextTourStep);
+
+    // Integrated Custom Titlebar Controls & Window Drag
+    bind('winMinBtn', 'click', function () { send('window', { op: 'minimize' }).catch(function () { }); });
+    bind('winMaxBtn', 'click', function () { send('window', { op: 'maximize' }).catch(function () { }); });
+    bind('winCloseBtn', 'click', function () { send('window', { op: 'close' }).catch(function () { }); });
+    var appHeader = $('appHeader');
+    if (appHeader) {
+      appHeader.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('button, a, input, nav, #accountDropdownWrap')) return;
+        send('window', { op: 'drag' }).catch(function () { });
+      });
+      appHeader.addEventListener('dblclick', function (e) {
+        if (e.target && e.target.closest && e.target.closest('button, a, input, nav, #accountDropdownWrap')) return;
+        send('window', { op: 'maximize' }).catch(function () { });
+      });
+    }
 
     window.addEventListener('resize', function () { renderCharacterCarousel(); });
   }

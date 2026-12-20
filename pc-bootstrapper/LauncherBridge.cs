@@ -1341,6 +1341,7 @@ public sealed class LauncherBridge : IDisposable
         {
             switch (op)
             {
+                case "drag": _form.StartWindowDrag(); break;
                 case "minimize": _form.WindowState = FormWindowState.Minimized; break;
                 case "maximize": _form.WindowState = _form.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; break;
                 case "close": _form.Close(); break;
