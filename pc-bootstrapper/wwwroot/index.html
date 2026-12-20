@@ -241,31 +241,33 @@
       flex-direction: column;
       align-items: center;
       will-change: transform, opacity;
-      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.44s ease, filter 0.32s ease;
-    }
-    .carousel-item.is-center {
-      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 7px rgba(229, 57, 79, 0.16));
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease;
     }
     .carousel-item.is-center:hover .carousel-inner {
-      transform: translateY(-5px) scale(1.025);
-      filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 15px rgba(229, 57, 79, 0.36));
-    }
-    .carousel-item.is-side {
-      filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6));
+      transform: translateY(-4px) scale(1.02);
     }
     .carousel-item.is-side:hover {
       opacity: 1 !important;
     }
     .carousel-item.is-side:hover .carousel-inner {
-      transform: translateY(-5px) scale(1.05);
-      filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 12px rgba(229, 57, 79, 0.3));
+      transform: translateY(-4px) scale(1.04);
     }
     .carousel-inner {
       display: flex;
       flex-direction: column;
       align-items: center;
       position: relative;
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Dual-Layer 0.5s Blur Dissolve Background */
+    .hero-bg-layer {
+      position: absolute;
+      inset: -3%;
+      width: 106%;
+      height: 106%;
+      object-fit: cover;
+      pointer-events: none;
+      will-change: opacity, transform, filter;
     }
     .carousel-item:hover .char-pop {
       opacity: 1;
@@ -473,8 +475,9 @@
 
           <!-- LEFT (7 cols): Main PvP Practice Hero Stage (Zero Clutter, No Sponsor, No Fake Bottom Cards) -->
           <div id="heroStage" class="col-span-7 min-w-0 min-h-0 relative overflow-hidden flex flex-col justify-between scene-arena">
-            <img id="heroCustomImg" src="" alt="Custom Background" class="hidden absolute inset-0 w-full h-full object-cover opacity-85 scale-[1.01] transition-all duration-500" />
-            <div id="heroAmbientTint" class="absolute inset-0 pointer-events-none transition-all duration-500" style="background: radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%);"></div>
+            <img id="heroCustomImg" src="" alt="Custom Background" class="hero-bg-layer opacity-0" style="z-index: 0;" />
+            <img id="heroCustomImgAlt" src="" alt="Custom Background" class="hero-bg-layer opacity-0" style="z-index: 1;" />
+            <div id="heroAmbientTint" class="absolute inset-0 pointer-events-none transition-all duration-500" style="z-index: 2; background: radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%);"></div>
             <!-- Subtle Voxel Obsidian Arena Silhouette (Clean, no distracting orbs) -->
             <svg viewBox="0 0 900 520" preserveAspectRatio="xMidYMax slice" class="absolute inset-0 w-full h-full opacity-45 pointer-events-none">
               <path d="M0 365 H95 V305 H155 V330 H220 V280 H275 V330 H335 V355 H565 V330 H625 V280 H680 V330 H745 V305 H805 V365 H900 V520 H0 Z" fill="#070a12" />

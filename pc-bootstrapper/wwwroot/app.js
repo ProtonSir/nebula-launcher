@@ -521,85 +521,127 @@
     } catch (e) { }
   }
 
-  // Clean FastClient-grade Three.js bone poses. kind: hero | left | right | looks.
-  function applyPose(player, kind, t) {
+  // Clean FastClient-grade Three.js bone poses + 0.5s smooth 3D bone lerp.
+  function getPoseValues(kind, t) {
+    var time = t || 0;
+    var breath = Math.sin(time * 2.1);
+    if (kind === 'hero') {
+      return {
+        rotY: 0.14,
+        headX: 0.03 + 0.015 * breath, headY: -0.08 + 0.04 * Math.sin(time * 0.7), headZ: 0,
+        rArmX: 0.05, rArmY: 0, rArmZ: -0.09 - 0.025 * breath,
+        lArmX: -0.05, lArmY: 0, lArmZ: 0.09 + 0.025 * breath,
+        rLegX: -0.03, rLegZ: -0.045, lLegX: 0.03, lLegZ: 0.045,
+        capeX: 0.07 * Math.PI + 0.02 * Math.sin(time)
+      };
+    } else if (kind === 'left') {
+      return {
+        rotY: 0.24,
+        headX: 0.02, headY: -0.14, headZ: -0.05,
+        rArmX: -2.68, rArmY: 0, rArmZ: -0.22 + 0.18 * Math.sin(time * 4.6),
+        lArmX: 0.04, lArmY: 0, lArmZ: 0.08 + 0.02 * breath,
+        rLegX: 0, rLegZ: -0.04, lLegX: 0, lLegZ: 0.04,
+        capeX: 0.07 * Math.PI + 0.015 * breath
+      };
+    } else if (kind === 'right') {
+      return {
+        rotY: -0.24,
+        headX: 0.05, headY: 0.14 + 0.03 * Math.sin(time * 0.8), headZ: 0,
+        rArmX: -0.78 + 0.02 * breath, rArmY: -0.24, rArmZ: 0.46,
+        lArmX: -0.82 - 0.02 * breath, lArmY: 0.24, lArmZ: -0.46,
+        rLegX: 0, rLegZ: -0.035, lLegX: 0, lLegZ: 0.035,
+        capeX: 0.07 * Math.PI
+      };
+    }
+    return {
+      rotY: null,
+      headX: 0, headY: 0, headZ: 0,
+      rArmX: 0, rArmY: 0, rArmZ: -0.08 - 0.025 * breath,
+      lArmX: 0, lArmY: 0, lArmZ: 0.08 + 0.025 * breath,
+      rLegX: 0, rLegZ: -0.035, lLegX: 0, lLegZ: 0.035,
+      capeX: 0.01 * Math.sin(time * 2) + 0.06 * Math.PI
+    };
+  }
+
+  function applyPoseValues(player, v, applyRotY) {
     if (!player || !player.skin) return;
     var skin = player.skin;
     var cape = player.cape;
-    var time = t || 0;
-    var breath = Math.sin(time * 2.1);
-    // Reset every bone cleanly before applying pose
-    skin.head.rotation.set(0, 0, 0);
     skin.body.rotation.set(0, 0, 0);
-    skin.rightArm.rotation.set(0, 0, 0);
-    skin.leftArm.rotation.set(0, 0, 0);
-    skin.rightLeg.rotation.set(0, 0, 0);
-    skin.leftLeg.rotation.set(0, 0, 0);
     player.position.y = 0;
-
-    if (kind === 'hero') {
-      // FastClient Center Hero: tall, confident, relaxed arms, subtle leg stance, eyes forward
-      skin.head.rotation.y = -0.08 + 0.04 * Math.sin(time * 0.7);
-      skin.head.rotation.x = 0.03 + 0.015 * breath;
-      skin.rightArm.rotation.z = -0.09 - 0.025 * breath;
-      skin.rightArm.rotation.x = 0.05;
-      skin.leftArm.rotation.z = 0.09 + 0.025 * breath;
-      skin.leftArm.rotation.x = -0.05;
-      skin.rightLeg.rotation.z = -0.045;
-      skin.leftLeg.rotation.z = 0.045;
-      skin.rightLeg.rotation.x = -0.03;
-      skin.leftLeg.rotation.x = 0.03;
-      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.02 * Math.sin(time);
-    } else if (kind === 'left') {
-      // FastClient Left Character: friendly high hand wave
-      player.rotation.y = 0.24;
-      skin.head.rotation.y = -0.14;
-      skin.head.rotation.z = -0.05;
-      skin.head.rotation.x = 0.02;
-      skin.rightArm.rotation.x = -2.68;
-      skin.rightArm.rotation.z = -0.22 + 0.18 * Math.sin(time * 4.6);
-      skin.leftArm.rotation.z = 0.08 + 0.02 * breath;
-      skin.leftArm.rotation.x = 0.04;
-      skin.rightLeg.rotation.z = -0.04;
-      skin.leftLeg.rotation.z = 0.04;
-      if (cape) cape.rotation.x = 0.07 * Math.PI + 0.015 * breath;
-    } else if (kind === 'right') {
-      // FastClient Right Character: cool folded/crossed arms
-      player.rotation.y = -0.24;
-      skin.head.rotation.y = 0.14 + 0.03 * Math.sin(time * 0.8);
-      skin.head.rotation.x = 0.05;
-      skin.rightArm.rotation.x = -0.78 + 0.02 * breath;
-      skin.rightArm.rotation.z = 0.46;
-      skin.rightArm.rotation.y = -0.24;
-      skin.leftArm.rotation.x = -0.82 - 0.02 * breath;
-      skin.leftArm.rotation.z = -0.46;
-      skin.leftArm.rotation.y = 0.24;
-      skin.rightLeg.rotation.z = -0.035;
-      skin.leftLeg.rotation.z = 0.035;
-      if (cape) cape.rotation.x = 0.07 * Math.PI;
-    } else {
-      // Looks live preview: gentle idle breathing only (facing is user controlled).
-      skin.leftArm.rotation.z = 0.08 + 0.025 * breath;
-      skin.rightArm.rotation.z = -0.08 - 0.025 * breath;
-      skin.rightLeg.rotation.z = -0.035;
-      skin.leftLeg.rotation.z = 0.035;
-      if (cape) cape.rotation.x = 0.01 * Math.sin(time * 2) + 0.06 * Math.PI;
-    }
+    if (applyRotY && v.rotY !== null && v.rotY !== undefined) player.rotation.y = v.rotY;
+    skin.head.rotation.set(v.headX, v.headY, v.headZ);
+    skin.rightArm.rotation.set(v.rArmX, v.rArmY, v.rArmZ);
+    skin.leftArm.rotation.set(v.lArmX, v.lArmY, v.lArmZ);
+    skin.rightLeg.rotation.set(v.rLegX, 0, v.rLegZ);
+    skin.leftLeg.rotation.set(v.lLegX, 0, v.lLegZ);
+    if (cape) cape.rotation.x = v.capeX;
   }
 
-  function makePoseAnimation(kind) {
+  function applyPose(player, kind, t) {
+    var v = getPoseValues(kind, t);
+    applyPoseValues(player, v, kind === 'left' || kind === 'right');
+  }
+
+  var POSE_LERP_MS = 500;
+  function makePoseAnimation(kind, fromKind) {
     if (!window.skinview3d || !skinview3d.PlayerAnimation) return null;
     class PoseAnimation extends skinview3d.PlayerAnimation {
-      constructor() { super(); this.speed = 1; }
-      animate(player) { applyPose(player, kind, this.progress); }
+      constructor() {
+        super();
+        this.speed = 1;
+        this.fromKind = (fromKind === 'left' || fromKind === 'right') ? fromKind : null;
+        this.transitionStart = this.fromKind ? performance.now() : 0;
+      }
+      triggerTransition(nextFromKind) {
+        this.fromKind = (nextFromKind === 'left' || nextFromKind === 'right') ? nextFromKind : null;
+        this.transitionStart = this.fromKind ? performance.now() : 0;
+      }
+      animate(player) {
+        var dst = getPoseValues(kind, this.progress);
+        if (this.fromKind && kind === 'hero') {
+          var raw = Math.min(1, Math.max(0, (performance.now() - this.transitionStart) / POSE_LERP_MS));
+          var e = 1 - Math.pow(1 - raw, 3); // smooth easeOutCubic over 0.50s
+          var src = getPoseValues(this.fromKind, this.progress);
+          var mix = {
+            rotY: src.rotY + (dst.rotY - src.rotY) * e,
+            headX: src.headX + (dst.headX - src.headX) * e,
+            headY: src.headY + (dst.headY - src.headY) * e,
+            headZ: src.headZ + (dst.headZ - src.headZ) * e,
+            rArmX: src.rArmX + (dst.rArmX - src.rArmX) * e,
+            rArmY: src.rArmY + (dst.rArmY - src.rArmY) * e,
+            rArmZ: src.rArmZ + (dst.rArmZ - src.rArmZ) * e,
+            lArmX: src.lArmX + (dst.lArmX - src.lArmX) * e,
+            lArmY: src.lArmY + (dst.lArmY - src.lArmY) * e,
+            lArmZ: src.lArmZ + (dst.lArmZ - src.lArmZ) * e,
+            rLegX: src.rLegX + (dst.rLegX - src.rLegX) * e,
+            rLegZ: src.rLegZ + (dst.rLegZ - src.rLegZ) * e,
+            lLegX: src.lLegX + (dst.lLegX - src.lLegX) * e,
+            lLegZ: src.lLegZ + (dst.lLegZ - src.lLegZ) * e,
+            capeX: src.capeX + (dst.capeX - src.capeX) * e
+          };
+          applyPoseValues(player, mix, true);
+          if (raw >= 1) this.fromKind = null;
+          return;
+        }
+        applyPoseValues(player, dst, false);
+      }
     }
     return new PoseAnimation();
   }
 
-  // Live WebGL viewer for the center hero character.
+  // Single persistent WebGL viewer for the center hero (reused across switches for zero lag).
   var heroViewer = null;
   var heroViewerCanvas = null;
   var heroViewerKey = '';
+  var heroPoseAnim = null;
+
+  function syncViewerRenderPause() {
+    var hidden = document.hidden;
+    try { if (heroViewer) heroViewer.renderPaused = hidden || (state.activeTab !== 'play'); } catch (e) { }
+    try { if (looksViewer) looksViewer.renderPaused = hidden || (state.activeTab !== 'looks'); } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', syncViewerRenderPause);
 
   function disposeHeroViewer() {
     if (heroViewer) {
@@ -607,6 +649,7 @@
       heroViewer = null;
       heroViewerCanvas = null;
       heroViewerKey = '';
+      heroPoseAnim = null;
     }
   }
 
@@ -617,39 +660,64 @@
     } catch (e) { }
   }
 
-  function ensureHeroViewer(canvas, skinUrl, capeUrl) {
+  function ensureHeroViewer(containerEl, skinUrl, capeUrl, fromPose) {
+    if (!window.skinview3d || !containerEl) return;
     var key = skinUrl + '|' + (capeUrl || 'none');
-    if (heroViewer && heroViewerCanvas === canvas && heroViewerKey === key) return;
-    disposeHeroViewer();
-    if (!window.skinview3d) return;
-    try {
-      var heroAnim = makePoseAnimation('hero');
-      heroViewer = new skinview3d.SkinViewer({
-        canvas: canvas,
-        width: 260,
-        height: 340,
-        background: null,
-        animation: heroAnim || new skinview3d.IdleAnimation(),
-        zoom: 0.96,
-        fov: 38
-      });
-      applySkinLighting(heroViewer);
-      heroViewer.autoRotate = false;
-      heroViewer.controls.enableRotate = true;
-      heroViewer.controls.enableZoom = false;
-      heroViewer.controls.enablePan = false;
-      heroViewer.controls.enableDamping = true;
-      heroViewer.playerObject.rotation.y = 0.14;
-      heroViewer.camera.position.set(0, 1.5, 56);
-      heroViewer.controls.update();
-      loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
-      heroViewerCanvas = canvas;
-      heroViewerKey = key;
-    } catch (e) {
-      heroViewer = null;
-      heroViewerCanvas = null;
-      heroViewerKey = '';
+    if (!heroViewer || !heroViewerCanvas) {
+      disposeHeroViewer();
+      try {
+        var canvas = document.createElement('canvas');
+        canvas.id = 'heroSkinCanvas';
+        canvas.width = 260;
+        canvas.height = 340;
+        canvas.style.cssText = 'display:block;width:260px;height:340px;cursor:grab;filter:drop-shadow(0 12px 18px rgba(0,0,0,0.68));';
+        containerEl.innerHTML = '';
+        containerEl.appendChild(canvas);
+        heroPoseAnim = makePoseAnimation('hero', fromPose);
+        heroViewer = new skinview3d.SkinViewer({
+          canvas: canvas,
+          width: 260,
+          height: 340,
+          background: null,
+          animation: heroPoseAnim || new skinview3d.IdleAnimation(),
+          zoom: 0.96,
+          fov: 38
+        });
+        try { if (heroViewer.renderer) heroViewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); } catch (e0) { }
+        applySkinLighting(heroViewer);
+        heroViewer.autoRotate = false;
+        heroViewer.controls.enableRotate = true;
+        heroViewer.controls.enableZoom = false;
+        heroViewer.controls.enablePan = false;
+        heroViewer.controls.enableDamping = true;
+        heroViewer.playerObject.rotation.y = fromPose === 'left' ? 0.24 : (fromPose === 'right' ? -0.24 : 0.14);
+        heroViewer.camera.position.set(0, 1.5, 56);
+        heroViewer.controls.update();
+        loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
+        heroViewerCanvas = canvas;
+        heroViewerKey = key;
+        syncViewerRenderPause();
+      } catch (e) {
+        disposeHeroViewer();
+      }
+      return;
     }
+    if (heroViewerCanvas.parentElement !== containerEl) {
+      containerEl.innerHTML = '';
+      containerEl.appendChild(heroViewerCanvas);
+    }
+    if (heroViewerKey !== key) {
+      loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
+      heroViewerKey = key;
+    }
+    if (heroPoseAnim && (fromPose === 'left' || fromPose === 'right')) {
+      heroPoseAnim.triggerTransition(fromPose);
+      try {
+        heroViewer.camera.position.set(0, 1.5, 56);
+        heroViewer.controls.update();
+      } catch (e1) { }
+    }
+    syncViewerRenderPause();
   }
 
   // Live draggable 360 degree Looks preview viewer.
@@ -681,6 +749,7 @@
           zoom: 0.92,
           fov: 45
         });
+        try { if (looksViewer.renderer) looksViewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); } catch (e0) { }
         applySkinLighting(looksViewer);
         looksViewer.autoRotate = false;
         looksViewer.controls.enableRotate = true;
@@ -705,6 +774,7 @@
       looksViewer.playerObject.rotation.y = state.looksFacingBack ? Math.PI : 0;
       looksViewer.controls.update();
     } catch (e) { }
+    syncViewerRenderPause();
   }
 
   // Lightweight cached 3D snapshot for side carousel characters.
@@ -758,25 +828,99 @@
   };
   var bgBlendMode = 'adaptive';
 
+  var currentHeroBgUrl = null;
+  var activeHeroBgLayer = 0;
+
+  function getHeroBgTargetOpacity() {
+    return bgBlendMode === 'blend' ? '0.55' : '0.85';
+  }
+
+  function transitionHeroBackground(nextUrl) {
+    var url = nextUrl || '';
+    var layerA = $('heroCustomImg');
+    var layerB = $('heroCustomImgAlt');
+    if (!layerA || !layerB) return;
+    if (currentHeroBgUrl === url) return;
+    var firstPaint = (currentHeroBgUrl === null);
+    currentHeroBgUrl = url;
+    var targetOp = getHeroBgTargetOpacity();
+    var outgoing = activeHeroBgLayer === 0 ? layerA : layerB;
+    var incoming = activeHeroBgLayer === 0 ? layerB : layerA;
+
+    if (firstPaint) {
+      layerA.style.transition = 'none';
+      layerB.style.transition = 'none';
+      if (url) {
+        layerA.src = url;
+        layerA.style.opacity = targetOp;
+        layerA.style.transform = 'scale(1)';
+        layerA.style.filter = 'blur(0px)';
+      } else {
+        layerA.style.opacity = '0';
+        layerA.removeAttribute('src');
+      }
+      layerB.style.opacity = '0';
+      layerB.removeAttribute('src');
+      activeHeroBgLayer = 0;
+      return;
+    }
+
+    var ease = '500ms cubic-bezier(0.22, 1, 0.36, 1)';
+    if (!url) {
+      // Smooth 0.5s Blur Dissolve out to default Obsidian Arena
+      outgoing.style.transition = 'opacity ' + ease + ', transform ' + ease + ', filter ' + ease;
+      outgoing.style.opacity = '0';
+      outgoing.style.transform = 'scale(1.015)';
+      outgoing.style.filter = 'blur(8px)';
+      incoming.style.transition = 'opacity ' + ease;
+      incoming.style.opacity = '0';
+      return;
+    }
+
+    // Smooth 0.5s Blur Dissolve into new profile wallpaper
+    incoming.style.transition = 'none';
+    incoming.src = url;
+    incoming.style.zIndex = '1';
+    outgoing.style.zIndex = '0';
+    incoming.style.opacity = '0';
+    incoming.style.transform = 'scale(1.03)';
+    incoming.style.filter = 'blur(12px)';
+    void incoming.offsetWidth;
+
+    incoming.style.transition = 'opacity ' + ease + ', transform ' + ease + ', filter ' + ease;
+    outgoing.style.transition = 'opacity ' + ease + ', transform ' + ease + ', filter ' + ease;
+    incoming.style.opacity = targetOp;
+    incoming.style.transform = 'scale(1)';
+    incoming.style.filter = 'blur(0px)';
+    outgoing.style.opacity = '0';
+    outgoing.style.transform = 'scale(1.015)';
+    outgoing.style.filter = 'blur(8px)';
+    activeHeroBgLayer = activeHeroBgLayer === 0 ? 1 : 0;
+  }
+
   function setBgStyleMode(mode) {
     bgBlendMode = mode === 'blend' ? 'blend' : 'adaptive';
     state.settings.bgStyleMode = bgBlendMode;
     mode = bgBlendMode;
-    var img = $('heroCustomImg');
+    var layers = [$('heroCustomImg'), $('heroCustomImgAlt')];
     var tint = $('heroAmbientTint');
     var bAdaptive = $('bgModeAdaptiveBtn');
     var bBlend = $('bgModeBlendBtn');
-    if (!img || !tint || !bAdaptive || !bBlend) return;
+    if (!layers[0] || !tint || !bAdaptive || !bBlend) return;
+    layers.forEach(function (img) {
+      if (!img) return;
+      img.classList.toggle('mix-blend-luminosity', mode === 'blend');
+    });
+    if (currentHeroBgUrl) {
+      var activeLayer = activeHeroBgLayer === 0 ? layers[0] : layers[1];
+      if (activeLayer) activeLayer.style.opacity = getHeroBgTargetOpacity();
+    }
     if (mode === 'adaptive') {
-      img.classList.remove('opacity-55', 'mix-blend-luminosity');
-      img.classList.add('opacity-85');
       tint.style.background = 'radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%)';
       tint.style.mixBlendMode = 'normal';
       bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
       bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
     } else {
-      img.classList.remove('opacity-85');
-      img.classList.add('opacity-55', 'mix-blend-luminosity');
       tint.style.background = 'radial-gradient(circle at 50% 55%, rgba(var(--ambient-1), 0.28), transparent 65%), linear-gradient(135deg, rgba(var(--ambient-1), 0.20), rgba(var(--ambient-2), 0.14))';
       tint.style.mixBlendMode = 'soft-light';
       bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
@@ -934,6 +1078,7 @@
   // ------------------------------------------------------------------ carousel (skinview3d)
 
   var carouselNodes = {};
+  var prevAccountSides = {};
 
   function renderCharacterCarousel() {
     var stage = $('charCarouselStage');
@@ -943,6 +1088,7 @@
     if (n === 0) {
       Object.keys(carouselNodes).forEach(function (id) { carouselNodes[id].remove(); });
       carouselNodes = {};
+      prevAccountSides = {};
       disposeHeroViewer();
       if (!emptyEl) {
         var div = document.createElement('div');
@@ -1016,22 +1162,29 @@
         : '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 border border-[#222c41] text-[10px] font-semibold text-white shadow-lg flex items-center gap-1" style="pointer-events:none"><span class="text-[#e5394f]">&#8646;</span> Switch</span>';
 
       var sidePose = offset < 0 ? 'left' : 'right';
+      var prevSide = prevAccountSides[acc.id] || null;
+      prevAccountSides[acc.id] = isCenter ? 'hero' : sidePose;
       var renderKey = (isCenter ? 'c|hero|' : 's|' + sidePose + '|') + skinUrl + '|' + (capeUrl || 'none') + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0');
       if (node.dataset.renderKey === renderKey) return;
       node.dataset.renderKey = renderKey;
+
+      // Preserve persistent WebGL canvas before rewriting a node that previously held it
+      if (heroViewerCanvas && node.contains(heroViewerCanvas)) {
+        heroViewerCanvas.remove();
+      }
 
       if (isCenter) {
         node.innerHTML = '<div class="carousel-inner">' +
           '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span>' +
           (acc.googleLinked ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-[#f5b942]/20 text-[#f5b942] font-mono">SYNCED</span>' : '') + '</div>' +
-          '<div class="char3d-center" style="width:260px;height:340px"><canvas id="heroSkinCanvas" width="260" height="340" style="display:block;width:260px;height:340px;cursor:grab;filter:drop-shadow(0 0 6px rgba(255,255,255,0.52)) drop-shadow(0 0 18px rgba(255,255,255,0.22)) drop-shadow(0 16px 24px rgba(0,0,0,0.78));"></canvas></div>' +
+          '<div class="char3d-center" style="width:260px;height:340px"></div>' +
           pillHtml + '</div>';
-        var canvas = node.querySelector('#heroSkinCanvas');
-        if (canvas) ensureHeroViewer(canvas, skinUrl, capeUrl);
+        var centerBox = node.querySelector('.char3d-center');
+        if (centerBox) ensureHeroViewer(centerBox, skinUrl, capeUrl, prevSide);
       } else {
         node.innerHTML = '<div class="carousel-inner">' +
           '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span></div>' +
-          '<div class="char3d-side" style="width:260px;height:340px;display:flex;align-items:center;justify-content:center"><img class="char-snap" width="238" height="312" alt="" style="opacity:0.001;filter:drop-shadow(0 14px 22px rgba(0,0,0,0.7));" /></div>' +
+          '<div class="char3d-side" style="width:260px;height:340px;display:flex;align-items:center;justify-content:center"><img class="char-snap" width="238" height="312" alt="" style="opacity:0.001;filter:drop-shadow(0 10px 14px rgba(0,0,0,0.62));" /></div>' +
           pillHtml + '</div>';
         var img = node.querySelector('.char-snap');
         (function (image, sUrl, cUrl, pose) {
@@ -1124,14 +1277,7 @@
     var theme = state.settings.selectedBg || 'arena';
     stage.classList.remove('scene-arena', 'scene-end', 'scene-emerald', 'scene-cobalt');
     stage.classList.add(theme === 'auto' ? 'scene-arena' : ('scene-' + theme));
-    var customImg = $('heroCustomImg');
-    if (acc && acc.customBgUrl) {
-      if (customImg.getAttribute('src') !== acc.customBgUrl) customImg.src = acc.customBgUrl;
-      customImg.classList.remove('hidden');
-    } else {
-      customImg.classList.add('hidden');
-      customImg.removeAttribute('src');
-    }
+    transitionHeroBackground(acc && acc.customBgUrl ? acc.customBgUrl : '');
     if (theme === 'auto') applyAutoMatchTheme();
 
     renderCharacterCarousel();
@@ -2353,6 +2499,7 @@
     var el = $('tab-' + tabName);
     if (el) el.classList.remove('hidden');
     document.querySelectorAll('.top-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tabName); });
+    syncViewerRenderPause();
     if (tabName === 'explore') { renderModrinth(); loadMods(); }
     if (tabName === 'looks') renderLooks();
     if (tabName === 'accounts') renderAccounts();
