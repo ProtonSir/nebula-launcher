@@ -792,10 +792,104 @@
     if (s2) s2.style.background = 'rgb(' + rgb2 + ')';
   }
 
+  var autoAmbientToken = 0;
+
+  function boostAmbientRgb(r, g, b) {
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var l = (max + min) / 2;
+    if (max === min) return [229, 57, 79];
+    var d = max - min;
+    var s = l > 127 ? d / (510 - max - min) : d / (max + min);
+    var targetL = Math.max(115, Math.min(165, l));
+    var scale = targetL / Math.max(1, l);
+    var nr = Math.min(255, Math.max(25, Math.round(r * scale)));
+    var ng = Math.min(255, Math.max(25, Math.round(g * scale)));
+    var nb = Math.min(255, Math.max(25, Math.round(b * scale)));
+    if (s < 0.25) {
+      var avg = (nr + ng + nb) / 3;
+      nr = Math.min(255, Math.max(20, Math.round(avg + (nr - avg) * 1.65)));
+      ng = Math.min(255, Math.max(20, Math.round(avg + (ng - avg) * 1.65)));
+      nb = Math.min(255, Math.max(20, Math.round(avg + (nb - avg) * 1.65)));
+    }
+    return [nr, ng, nb];
+  }
+
+  function extractAmbientFromImage(url, fallbackPair, cb) {
+    if (!url) { cb(fallbackPair[0], fallbackPair[1]); return; }
+    var done = false;
+    function finish(c1, c2) { if (!done) { done = true; cb(c1, c2); } }
+    var img = new Image();
+    if (!/^data:/i.test(url)) img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var c = document.createElement('canvas');
+        c.width = 32; c.height = 32;
+        var ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 32, 32);
+        var data = ctx.getImageData(0, 0, 32, 32).data;
+        var buckets = {};
+        for (var i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 140) continue;
+          var r = data[i], g = data[i + 1], b = data[i + 2];
+          var max = Math.max(r, g, b), min = Math.min(r, g, b);
+          var lum = (r * 0.299 + g * 0.587 + b * 0.114);
+          if (lum < 26 || lum > 240) continue;
+          var sat = max === 0 ? 0 : (max - min) / max;
+          if (sat < 0.14) continue;
+          var key = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5);
+          if (!buckets[key]) buckets[key] = { w: 0, r: 0, g: 0, b: 0 };
+          var weight = 1 + sat * 3.0;
+          buckets[key].w += weight;
+          buckets[key].r += r * weight;
+          buckets[key].g += g * weight;
+          buckets[key].b += b * weight;
+        }
+        var list = Object.keys(buckets).map(function (k) { return buckets[k]; }).sort(function (a, b) { return b.w - a.w; });
+        if (!list.length) { finish(fallbackPair[0], fallbackPair[1]); return; }
+        var p1 = boostAmbientRgb(list[0].r / list[0].w, list[0].g / list[0].w, list[0].b / list[0].w);
+        var p2 = null;
+        for (var j = 1; j < list.length; j++) {
+          var cand = boostAmbientRgb(list[j].r / list[j].w, list[j].g / list[j].w, list[j].b / list[j].w);
+          var dist = Math.abs(cand[0] - p1[0]) + Math.abs(cand[1] - p1[1]) + Math.abs(cand[2] - p1[2]);
+          if (dist >= 110) { p2 = cand; break; }
+        }
+        if (!p2) p2 = [Math.min(255, Math.round(p1[2] * 0.7 + 45)), Math.min(255, Math.round(p1[0] * 0.65 + 40)), Math.min(255, Math.round(p1[1] * 0.75 + 55))];
+        finish(p1.join(', '), p2.join(', '));
+      } catch (e) {
+        finish(fallbackPair[0], fallbackPair[1]);
+      }
+    };
+    img.onerror = function () { finish(fallbackPair[0], fallbackPair[1]); };
+    img.src = url;
+  }
+
+  function applyAutoMatchTheme() {
+    var tok = ++autoAmbientToken;
+    var acc = getActiveAccount();
+    var hasBg = !!(acc && acc.customBgUrl);
+    var srcUrl = hasBg ? acc.customBgUrl : (acc ? skinUrlFor(acc) : '');
+    var fallback = hasBg ? ['168, 85, 247', '56, 189, 248'] : ['245, 185, 66', '229, 57, 79'];
+    var sub = $('autoColorThemeSub');
+    if (sub) sub.textContent = hasBg ? 'Matched Image' : (acc ? 'Matched Skin' : 'Auto Arena');
+    extractAmbientFromImage(srcUrl, fallback, function (c1, c2) {
+      if (tok !== autoAmbientToken || (state.settings.selectedBg || 'arena') !== 'auto') return;
+      applyAmbientMood(c1, c2);
+      var prev = $('autoColorThemePreview');
+      if (prev) prev.style.background = 'linear-gradient(135deg, rgb(' + c1 + '), rgb(' + c2 + '))';
+    });
+  }
+
   function applyTheme(themeKey) {
-    var amb = presetAmbients[themeKey] || presetAmbients.arena;
-    applyAmbientMood(amb[0], amb[1]);
-    document.body.classList.toggle('ui-adaptive-tint', themeKey !== 'arena');
+    themeKey = themeKey || 'arena';
+    state.settings.selectedBg = themeKey;
+    if (themeKey === 'auto') {
+      document.body.classList.add('ui-adaptive-tint');
+      applyAutoMatchTheme();
+    } else {
+      var amb = presetAmbients[themeKey] || presetAmbients.arena;
+      applyAmbientMood(amb[0], amb[1]);
+      document.body.classList.toggle('ui-adaptive-tint', themeKey !== 'arena');
+    }
     document.querySelectorAll('.color-theme-card').forEach(function (x) {
       var on = x.dataset.theme === themeKey;
       x.classList.toggle('border-[#e5394f]', on);
@@ -1027,7 +1121,7 @@
     var stage = $('heroStage');
     var theme = state.settings.selectedBg || 'arena';
     stage.classList.remove('scene-arena', 'scene-end', 'scene-emerald', 'scene-cobalt');
-    stage.classList.add('scene-' + theme);
+    stage.classList.add(theme === 'auto' ? 'scene-arena' : ('scene-' + theme));
     var customImg = $('heroCustomImg');
     if (acc && acc.customBgUrl) {
       if (customImg.getAttribute('src') !== acc.customBgUrl) customImg.src = acc.customBgUrl;
@@ -1036,6 +1130,7 @@
       customImg.classList.add('hidden');
       customImg.removeAttribute('src');
     }
+    if (theme === 'auto') applyAutoMatchTheme();
 
     renderCharacterCarousel();
     renderRightPanel();
@@ -2075,13 +2170,14 @@
   }
 
   var tourSteps = [
-    { targetId: 'installPackBtn', requireTab: 'play', title: '1. Install PvP Practice Modpack', desc: 'Click the highlighted Install Modpack button to download all verified mods & auto-disable the Narrator screen.' },
-    { targetId: 'navAccounts', requireTab: 'play', title: '2. Open Accounts (Required)', desc: 'Before linking Google or playing, you must add a Minecraft account. Click Accounts in the top bar.' },
-    { targetId: 'openAddAccountModalBtn', requireTab: 'accounts', title: '3. Add Your Account (Required)', desc: 'Click + Add Account and choose Microsoft Account or create a Local Account. Complete this step to continue.' },
-    { targetId: 'profileBoardToggleBtn', requireTab: 'play', title: '4. Link Account with Google', desc: 'Now click Link Google to sync your new account with pvp-practice.pages.dev and unlock Ranked & My Profile.' },
-    { targetId: 'navExplore', requireTab: 'play', title: '5. Explore Modrinth Mods', desc: 'Click Mods to see your protected CORE mods and where you can add extra Modrinth-verified mods.' },
-    { targetId: 'navLooks', requireTab: 'explore', title: '6. Skins, Capes & Upload', desc: 'Click Looks to preview all Skins & Capes and see where you can optionally upload your own .png skin.' },
-    { targetId: 'playGameBtn', requireTab: 'play', title: '7. Ready to Play!', desc: 'Setup complete! Click Play anytime to launch PvP Practice with the live session timer.' }
+    { targetId: 'installPackBtn', fallbackId: 'playGameBtn', requireTab: 'play', title: '1. Play & Launch Stage', desc: 'Your 3D squad stage and main Install / Play button live here. Launch Minecraft 1.21.11 with PvP Practice & Narrator Auto-Off anytime.' },
+    { targetId: 'openCustomizeBtn', fallbackId: 'heroStage', requireTab: 'play', title: '2. Customize Theme & Wallpaper', desc: 'Click the pencil button to pick ambient glow colors, turn on Auto Match, or upload your own custom Home wallpaper.' },
+    { targetId: 'rightTabFriends', fallbackId: 'rightTabBoard', requireTab: 'play', title: '3. Leaderboard, Profile & Friends', desc: 'Switch between live Ranked Leaderboard, your Google-synced Profile stats, and your Friends, Requests & Races.' },
+    { targetId: 'openAddAccountModalBtn', fallbackId: 'accountsGrid', requireTab: 'accounts', title: '4. Accounts & Google Sync', desc: 'Add Microsoft or unlimited Local Minecraft accounts here, then link with Google to sync stats with pvp-practice.pages.dev.' },
+    { targetId: 'modSearchInput', fallbackId: 'modrinthGrid', requireTab: 'explore', title: '5. Explore Modrinth Mods', desc: 'Browse & install Modrinth-verified Mods, Resource Packs, and Shaders. Click any card for full details & screenshots. Core mods stay protected.' },
+    { targetId: 'looksTabSkinsBtn', fallbackId: 'looksPreviewBox', requireTab: 'looks', title: '6. Skins & Capes Studio', desc: 'Switch between Skins and Capes, search any Minecraft username, upload your own .png, and drag to rotate your live 3D preview.' },
+    { targetId: 'settingsSearchInput', fallbackId: 'settingsList', requireTab: 'settings', title: '7. Settings, RAM & Repair', desc: 'Tune allocated RAM, resolution, fullscreen, parallel downloads, or run Repair Pack if any game file ever breaks.' },
+    { targetId: 'headerHelpBtn', fallbackId: 'playGameBtn', requireTab: 'play', title: '8. You\'re Ready to Play!', desc: 'Tour complete! Click the ? Help button anytime to replay this full walkthrough from Step 1.' }
   ];
 
   var elevatedEl = null;
@@ -2096,9 +2192,33 @@
 
   function spotlightElement(target, badgeText, title, desc) {
     clearSpotlight();
-    if (!target) return;
+    var isFirst = state.tourStep <= 0;
+    var isLast = state.tourStep >= tourSteps.length - 1;
+    var prevBtn = $('tourPrevBtn');
+    var nextBtn = $('tourNextFallback');
+    if (prevBtn) {
+      prevBtn.classList.toggle('opacity-40', isFirst);
+      prevBtn.classList.toggle('pointer-events-none', isFirst);
+    }
+    if (nextBtn) {
+      nextBtn.classList.remove('hidden');
+      nextBtn.innerHTML = isLast ? 'Finish &#10003;' : 'Next &rarr;';
+    }
+    $('tourStepBadge').textContent = badgeText;
+    $('tourTitle').textContent = title;
+    $('tourDesc').textContent = desc;
+    $('tourSkipBtn').classList.remove('hidden');
+
+    var callout = $('tourCallout');
+    if (!target || target.offsetParent === null) {
+      callout.style.left = Math.max(16, Math.round((window.innerWidth - 310) / 2)) + 'px';
+      callout.style.top = Math.max(80, Math.round((window.innerHeight - 200) / 2)) + 'px';
+      callout.classList.remove('hidden');
+      return;
+    }
     try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
     setTimeout(function () {
+      if (state.tourStep < 0) return;
       var rect = target.getBoundingClientRect();
       var pad = 6;
       var ring = $('tourHighlightRing');
@@ -2109,18 +2229,12 @@
       ring.classList.remove('hidden');
       target.classList.add('tour-elevated');
       elevatedEl = target;
-      $('tourStepBadge').textContent = badgeText;
-      $('tourTitle').textContent = title;
-      $('tourDesc').textContent = desc;
-      $('tourSkipBtn').classList.remove('hidden');
-      $('tourNextFallback').classList.add('hidden');
-      var cw = 295;
+      var cw = 305;
       var left = rect.left;
       if (left + cw > window.innerWidth - 16) left = window.innerWidth - cw - 16;
       if (left < 16) left = 16;
-      var top = rect.bottom + 16;
-      if (top + 185 > window.innerHeight) top = Math.max(16, rect.top - 185);
-      var callout = $('tourCallout');
+      var top = rect.bottom + 14;
+      if (top + 195 > window.innerHeight) top = Math.max(16, rect.top - 195);
       callout.style.left = left + 'px';
       callout.style.top = top + 'px';
       callout.classList.remove('hidden');
@@ -2134,41 +2248,55 @@
       return;
     }
     var step = tourSteps[state.tourStep];
-    if (step.requireTab && state.activeTab !== step.requireTab) return;
+    if (step.requireTab && state.activeTab !== step.requireTab) {
+      switchTab(step.requireTab, true);
+      setTimeout(renderTourStep, 180);
+      return;
+    }
     var target = $(step.targetId);
     if (!target || target.offsetParent === null) {
-      // Skip steps whose button is not visible in the current state.
-      state.tourStep++;
-      renderTourStep();
-      return;
+      target = step.fallbackId ? $(step.fallbackId) : null;
     }
     spotlightElement(target, 'STEP ' + (state.tourStep + 1) + ' OF ' + tourSteps.length, step.title, step.desc);
   }
 
   function startInteractiveTour() {
+    closeCustomizeModal();
+    if ($('modDetailModal')) $('modDetailModal').classList.add('hidden');
     state.tourStep = 0;
     switchTab('play', true);
-    setTimeout(renderTourStep, 150);
+    setTimeout(renderTourStep, 160);
   }
 
-  function endTour() {
+  function endTour(completed) {
     clearSpotlight();
     state.tourStep = -1;
     if (!state.tourDoneSent) {
       state.tourDoneSent = true;
       send('setSetting', { key: 'tutorialDone', value: true }).catch(function () { });
     }
+    if (completed) showToast('Tutorial complete! You are ready to play.');
+  }
+
+  function nextTourStep() {
+    if (state.tourStep < 0) return;
+    state.tourStep++;
+    if (state.tourStep >= tourSteps.length) {
+      endTour(true);
+    } else {
+      renderTourStep();
+    }
+  }
+
+  function prevTourStep() {
+    if (state.tourStep <= 0) return;
+    state.tourStep--;
+    renderTourStep();
   }
 
   function advanceTourIfAt(stepIdx) {
     if (state.tourStep !== stepIdx) return;
-    state.tourStep++;
-    if (state.tourStep >= tourSteps.length) {
-      endTour();
-      showToast('Tutorial complete! You are ready to play.');
-    } else {
-      setTimeout(renderTourStep, 300);
-    }
+    nextTourStep();
   }
 
   function openCustomizeModal() {
@@ -2700,15 +2828,6 @@
         renderFriends();
       });
     });
-    bind('sendFriendReqBtn', 'click', function () {
-      var inp = $('addFriendInput');
-      var name = (inp.value || '').trim();
-      if (!name) { showToast('Type a Minecraft IGN first.', true); try { inp.focus(); } catch (e) { } return; }
-      var acc = getActiveAccount();
-      if (!acc || !acc.googleLinked) { showToast('Link this account with Google first to add friends.', true); return; }
-      inp.value = '';
-      showToast('Friends are managed on pvp-practice.pages.dev. Add ' + name + ' there.');
-    });
 
     // Google modal
     bind('copyLoginLinkBtn', 'click', function () {
@@ -2788,14 +2907,17 @@
     document.querySelectorAll('.color-theme-card').forEach(function (c) {
       markBound(c, 'click');
       c.addEventListener('click', function () {
-        if (c.dataset.theme === 'auto') {
-          showToast('Auto Match follows the colors of an uploaded image. Pick a color to set it yourself.');
-          return;
-        }
+        var nextTheme = c.dataset.theme || 'arena';
         var prev = state.settings.selectedBg || 'arena';
-        applyTheme(c.dataset.theme);
-        send('setSetting', { key: 'selectedBg', value: c.dataset.theme }).then(function () {
-          showToast('Updated launcher ambient color (your background image stays intact).');
+        applyTheme(nextTheme);
+        send('setSetting', { key: 'selectedBg', value: nextTheme }).then(function () {
+          if (nextTheme === 'auto') {
+            var acc = getActiveAccount();
+            var hasBg = !!(acc && acc.customBgUrl);
+            showToast(hasBg ? 'Auto Match enabled — synced ambient glow to your wallpaper!' : 'Auto Match enabled — synced ambient glow to your character skin!');
+          } else {
+            showToast('Updated launcher ambient color (your background image stays intact).');
+          }
         }).catch(function (err) {
           applyTheme(prev);
           showToast(err.message, true);
@@ -2815,12 +2937,18 @@
       }).catch(function (err) { showToast(err.message, true); });
     });
     bind('defaultArenaImgBtn', 'click', function () {
-      send('clearBg').then(function () { showToast('Restored Default Obsidian Arena background.'); }).catch(function (err) { showToast(err.message, true); });
+      send('clearBg').then(function () {
+        if ((state.settings.selectedBg || 'arena') === 'auto') applyAutoMatchTheme();
+        showToast('Restored Default Obsidian Arena background.');
+      }).catch(function (err) { showToast(err.message, true); });
     });
     bind('removeCustomBgBtn', 'click', function (e) {
       e.preventDefault();
       e.stopPropagation();
-      send('clearBg').then(function () { showToast('Custom background removed.'); }).catch(function (err) { showToast(err.message, true); });
+      send('clearBg').then(function () {
+        if ((state.settings.selectedBg || 'arena') === 'auto') applyAutoMatchTheme();
+        showToast('Custom background removed.');
+      }).catch(function (err) { showToast(err.message, true); });
     });
     bind('customBgUpload', 'change', function (e) {
       var f = e.target.files && e.target.files[0];
@@ -2830,7 +2958,8 @@
       var r = new FileReader();
       r.onload = function () {
         send('uploadBg', { dataUrl: r.result }, 60000).then(function () {
-          showToast('Custom image applied! Your ambient color stays as you set it.');
+          if ((state.settings.selectedBg || 'arena') === 'auto') applyAutoMatchTheme();
+          showToast((state.settings.selectedBg || 'arena') === 'auto' ? 'Custom image applied & Auto Match colors updated!' : 'Custom image applied! Your ambient color stays as you set it.');
         }).catch(function (err) { showToast(err.message, true); });
       };
       r.readAsDataURL(f);
@@ -2923,6 +3052,22 @@
       r.readAsDataURL(file);
       e.target.value = '';
     });
+    function setLooksSubTab(which) {
+      var isCapes = which === 'capes';
+      if ($('looksSkinsPanel')) $('looksSkinsPanel').classList.toggle('hidden', isCapes);
+      if ($('looksCapesPanel')) $('looksCapesPanel').classList.toggle('hidden', !isCapes);
+      if ($('looksLibraryHint')) $('looksLibraryHint').textContent = isCapes ? '12 PvP Capes' : '18 PvP Skins';
+      var sb = $('looksTabSkinsBtn');
+      var cb = $('looksTabCapesBtn');
+      if (sb) sb.className = isCapes
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/70 cursor-pointer transition';
+      if (cb) cb.className = isCapes
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/70 cursor-pointer transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#8f9bb3] hover:text-white border border-transparent cursor-pointer transition';
+    }
+    bind('looksTabSkinsBtn', 'click', function () { setLooksSubTab('skins'); });
+    bind('looksTabCapesBtn', 'click', function () { setLooksSubTab('capes'); });
     bind('skinSearchBtn', 'click', function () { previewSearchedSkin($('skinSearchInput') ? $('skinSearchInput').value : ''); });
     bind('skinSearchInput', 'keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); previewSearchedSkin(e.target.value || ''); }
@@ -3095,8 +3240,9 @@
 
     // Tutorial
     bind('headerHelpBtn', 'click', startInteractiveTour);
-    bind('tourSkipBtn', 'click', endTour);
-    bind('tourNextFallback', 'click', function () { advanceTourIfAt(state.tourStep); });
+    bind('tourSkipBtn', 'click', function () { endTour(false); });
+    bind('tourPrevBtn', 'click', prevTourStep);
+    bind('tourNextFallback', 'click', nextTourStep);
 
     window.addEventListener('resize', function () { renderCharacterCarousel(); });
   }
