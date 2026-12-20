@@ -28,7 +28,8 @@ public sealed class MainForm : Form
         Size = new Size(1320, 800);
         MinimumSize = new Size(1080, 690);
         WindowState = FormWindowState.Maximized;
-        DpiChanged += (_, _) => ApplyDpiBounds();
+        DpiChanged += (_, _) => { ApplyDpiBounds(); UpdateWindowRegion(); };
+        SizeChanged += (_, _) => UpdateWindowRegion();
         try
         {
             string? exe = Environment.ProcessPath;
@@ -71,6 +72,7 @@ public sealed class MainForm : Form
         base.OnHandleCreated(e);
         ApplyDpiBounds();
         ApplyDarkTitlebar();
+        UpdateWindowRegion();
     }
 
     public void StartWindowDrag()
@@ -86,18 +88,15 @@ public sealed class MainForm : Form
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WM_GETMINMAXINFO)
+        {
+            WmGetMinMaxInfo(m.HWnd, m.LParam);
+            m.Result = IntPtr.Zero;
+            return;
+        }
         if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
         {
-            if (WindowState == FormWindowState.Maximized)
-            {
-                var ncParams = Marshal.PtrToStructure<NCCALCSIZE_PARAMS>(m.LParam);
-                int pad = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
-                ncParams.rgrc0.Left += pad;
-                ncParams.rgrc0.Top += pad;
-                ncParams.rgrc0.Right -= pad;
-                ncParams.rgrc0.Bottom -= pad;
-                Marshal.StructureToPtr(ncParams, m.LParam, false);
-            }
+            // Keep the full client area edge-to-edge (no ghost top strip, no padding inset).
             m.Result = IntPtr.Zero;
             return;
         }
@@ -107,7 +106,7 @@ public sealed class MainForm : Form
             if ((int)m.Result == HTCLIENT)
             {
                 Point pt = PointToClient(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF)));
-                const int grip = 6;
+                const int grip = 7;
                 bool left = pt.X <= grip;
                 bool right = pt.X >= ClientSize.Width - grip;
                 bool top = pt.Y <= grip;
@@ -124,6 +123,52 @@ public sealed class MainForm : Form
             return;
         }
         base.WndProc(ref m);
+    }
+
+    private void WmGetMinMaxInfo(IntPtr hwnd, IntPtr lParam)
+    {
+        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor != IntPtr.Zero)
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(monitor, ref mi))
+            {
+                RECT rcWork = mi.rcWork;
+                RECT rcMon = mi.rcMonitor;
+                // Stop strictly above the Windows taskbar instead of overlapping it like F11 fullscreen.
+                mmi.ptMaxPosition.X = Math.Abs(rcWork.Left - rcMon.Left);
+                mmi.ptMaxPosition.Y = Math.Abs(rcWork.Top - rcMon.Top);
+                mmi.ptMaxSize.X = Math.Abs(rcWork.Right - rcWork.Left);
+                mmi.ptMaxSize.Y = Math.Abs(rcWork.Bottom - rcWork.Top);
+            }
+        }
+        Marshal.StructureToPtr(mmi, lParam, true);
+    }
+
+    private void UpdateWindowRegion()
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        try
+        {
+            Region? oldRegion = Region;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                // Crisp edge-to-edge maximized window above the taskbar.
+                Region = null;
+            }
+            else if (Width > 0 && Height > 0)
+            {
+                // Outer launcher corners rounder (24px logical) than inner cards (16px) for a cohesive frame.
+                double scale = Math.Max(1.0, DeviceDpi / 96.0);
+                int r = (int)Math.Round(24 * scale);
+                IntPtr hrgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, r * 2, r * 2);
+                Region = Region.FromHrgn(hrgn);
+                DeleteObject(hrgn);
+            }
+            oldRegion?.Dispose();
+        }
+        catch { }
     }
 
     private void ApplyDpiBounds()
@@ -157,11 +202,11 @@ public sealed class MainForm : Form
             // DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Windows 10 2004+ / Windows 11, 19 on older builds)
             if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
                 DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
-            // DWMWA_WINDOW_CORNER_PREFERENCE (33): 2 = DWMWCP_ROUND (crisp rounded corners on Windows 11)
-            int cornerPref = 2;
+            // DWMWA_WINDOW_CORNER_PREFERENCE (33): 1 = DWMWCP_DONOTROUND (let our custom 24px Region match UI cards cleanly)
+            int cornerPref = 1;
             DwmSetWindowAttribute(Handle, 33, ref cornerPref, sizeof(int));
-            // DWMWA_BORDER_COLOR (34): subtle luminous steel rim (#2b3b52 -> 0x00523B2B) for depth even with OS shadows OFF
-            int borderColor = 0x00523B2B;
+            // DWMWA_BORDER_COLOR (34): match dark launcher frame (#090c15) to avoid a harsh light top strip in windowed mode
+            int borderColor = 0x00150C09;
             DwmSetWindowAttribute(Handle, 34, ref borderColor, sizeof(int));
             // DWMWA_CAPTION_COLOR (35): matches #090c15 launcher header seamlessly
             int captionColor = 0x00150C09; // 0x00BBGGRR -> #090c15
@@ -315,9 +360,11 @@ public sealed class MainForm : Form
         Activate();
     }
 
+    private const int WM_GETMINMAXINFO = 0x0024;
     private const int WM_NCCALCSIZE = 0x0083;
     private const int WM_NCHITTEST = 0x0084;
     private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int MONITOR_DEFAULTTONEAREST = 0x00000002;
     private const int HTCLIENT = 1;
     private const int HTCAPTION = 2;
     private const int HTLEFT = 10;
@@ -328,14 +375,18 @@ public sealed class MainForm : Form
     private const int HTBOTTOM = 15;
     private const int HTBOTTOMLEFT = 16;
     private const int HTBOTTOMRIGHT = 17;
-    private const int SM_CXSIZEFRAME = 32;
-    private const int SM_CXPADDEDBORDER = 92;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NCCALCSIZE_PARAMS { public RECT rgrc0, rgrc1, rgrc2; public IntPtr lppos; }
+    private struct MINMAXINFO { public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -347,5 +398,14 @@ public sealed class MainForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 }
