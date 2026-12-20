@@ -689,6 +689,20 @@
           </div>
         </div>
 
+        <div id="modInstallBanner" class="hidden pvp-card border-[#e5394f]/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-4 h-4 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin shrink-0"></span>
+            <div class="min-w-0">
+              <div id="modInstallBannerTitle" class="text-xs font-bold text-white truncate">Installing from Modrinth...</div>
+              <div id="modInstallBannerStep" class="text-[11px] text-[#8f9bb3] truncate">Checking compatible version...</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5 sm:w-64 shrink-0">
+            <div class="flex-1 h-2 rounded-full bg-[#141b2c] overflow-hidden"><div id="modInstallBannerBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#2fc96b] w-0 transition-all duration-150"></div></div>
+            <span id="modInstallBannerPct" class="text-[11px] font-mono font-bold text-white w-9 text-right">0%</span>
+          </div>
+        </div>
+
         <div id="modrinthGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
 
         <!-- FastClient-style floating bottom category dock (Modrinth verified categories only) -->
@@ -1184,6 +1198,76 @@
           Skip for Now (Continue Without Linking)
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Mod / Resource Pack / Shader Detail Modal -->
+  <div id="modDetailModal" class="hidden fixed inset-0 z-[72] bg-black/80 backdrop-blur-md overflow-y-auto p-4">
+    <div class="w-full max-w-3xl mx-auto my-4 pvp-card border-[#2b3752] overflow-hidden shadow-2xl">
+      <div class="p-5 border-b border-[#222c41] bg-[#0b101b] flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3.5 min-w-0">
+          <img id="modDetailIcon" src="" alt="" class="w-16 h-16 rounded-2xl object-cover bg-[#101624] border border-[#222c41] shrink-0" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 id="modDetailTitle" class="font-display text-2xl font-bold text-white leading-tight">Mod Title</h3>
+              <span id="modDetailCatBadge" class="px-2 py-0.5 rounded-md bg-[#182236] border border-[#2b3752] text-[10px] font-bold text-[#9ec5ff] uppercase">MOD</span>
+              <span id="modDetailCoreBadge" class="hidden px-2 py-0.5 rounded-md bg-[#e5394f]/15 border border-[#e5394f]/40 text-[10px] font-bold text-[#ff6b7d] uppercase">CORE PACK</span>
+            </div>
+            <div id="modDetailAuthor" class="text-xs text-[#8f9bb3] mt-1">by Author &bull; Modrinth Verified</div>
+            <p id="modDetailSummary" class="text-xs text-[#c3cee2] mt-1.5 leading-relaxed"></p>
+          </div>
+        </div>
+        <button id="closeModDetailBtn" class="w-8 h-8 rounded-lg btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2" id="modDetailStats"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="modDetailOpenSiteBtn" class="px-3.5 py-2 rounded-xl btn-ghost-pvp text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Modrinth
+            </button>
+            <button id="modDetailActionBtn" class="px-5 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer min-w-[120px]">Install</button>
+          </div>
+        </div>
+
+        <div id="modDetailProgressWrap" class="hidden rounded-xl bg-[#101624] border border-[#e5394f]/40 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span id="modDetailProgressStep" class="text-white font-medium truncate">Downloading...</span>
+            <span id="modDetailProgressPct" class="font-mono font-bold text-[#e5394f]">0%</span>
+          </div>
+          <div class="h-2 rounded-full bg-[#070a12] overflow-hidden">
+            <div id="modDetailProgressBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#2fc96b] w-0 transition-all duration-150"></div>
+          </div>
+        </div>
+
+        <div id="modDetailTags" class="flex flex-wrap gap-1.5"></div>
+
+        <div id="modDetailGalleryWrap" class="hidden space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#8f9bb3]">Screenshots (Click to Zoom)</div>
+          <div id="modDetailGallery" class="flex gap-2.5 overflow-x-auto pb-2"></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#8f9bb3]">About</div>
+          <div id="modDetailBody" class="rounded-xl bg-[#0b101b] border border-[#1e273a] p-4 text-xs text-[#c7d2e5] leading-relaxed space-y-2.5 max-h-[360px] overflow-y-auto"></div>
+        </div>
+
+        <div id="modDetailLinks" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-[#1e273a]"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gallery Screenshot Lightbox -->
+  <div id="modGalleryLightbox" class="hidden fixed inset-0 z-[80] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <button id="closeModLightboxBtn" class="absolute top-4 right-4 w-10 h-10 rounded-xl bg-[#141b2c] border border-[#2b3752] text-white flex items-center justify-center cursor-pointer">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+    <div class="max-w-5xl max-h-[88vh] flex flex-col items-center gap-2">
+      <img id="modLightboxImg" src="" alt="" class="max-w-full max-h-[80vh] rounded-xl border border-[#2b3752] object-contain" />
+      <div id="modLightboxCaption" class="text-xs text-[#c3cee2] text-center"></div>
     </div>
   </div>
 

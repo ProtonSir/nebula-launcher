@@ -46,6 +46,9 @@
     modsResults: [],
     modsLoading: false,
     modsSearchError: '',
+    modBusy: {},
+    activeModDetail: null,
+    modDetailSeq: 0,
     looksSkinPreviewUrl: '',
     looksCapePreviewUrl: '',
     looksPreviewApply: null,
@@ -1299,11 +1302,328 @@
     }
   }
 
+  function findModById(id) {
+    if (!id) return null;
+    var lists = [state.modsResults || [], state.modsExtra || [], state.modsCore || []];
+    for (var l = 0; l < lists.length; l++) {
+      for (var i = 0; i < lists[l].length; i++) {
+        if (lists[l][i].id === id || lists[l][i].projectId === id) return lists[l][i];
+      }
+    }
+    return null;
+  }
+
+  function renderModInstallBanner() {
+    var banner = $('modInstallBanner');
+    if (!banner) return;
+    var keys = Object.keys(state.modBusy || {});
+    if (!keys.length) {
+      banner.classList.add('hidden');
+      return;
+    }
+    var active = state.modBusy[keys[0]];
+    banner.classList.remove('hidden');
+    var titleEl = $('modInstallBannerTitle');
+    var stepEl = $('modInstallBannerStep');
+    var barEl = $('modInstallBannerBar');
+    var pctEl = $('modInstallBannerPct');
+    if (titleEl) titleEl.textContent = (active.mode === 'removing' ? 'Removing ' : 'Installing ') + (active.title || 'Modrinth item');
+    if (stepEl) stepEl.textContent = active.step || (active.mode === 'removing' ? 'Removing files...' : 'Downloading...');
+    var pct = Math.max(0, Math.min(100, Math.round(active.pct || 0)));
+    if (barEl) barEl.style.width = pct + '%';
+    if (pctEl) pctEl.textContent = pct + '%';
+  }
+
+  function updateModDetailProgress() {
+    var wrap = $('modDetailProgressWrap');
+    var d = state.activeModDetail;
+    if (!wrap || !d) return;
+    var pid = d.projectId || d.id;
+    var busy = pid ? state.modBusy[pid] : null;
+    if (!busy) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    var pct = Math.max(0, Math.min(100, Math.round(busy.pct || 0)));
+    if ($('modDetailProgressStep')) $('modDetailProgressStep').textContent = busy.step || 'Downloading...';
+    if ($('modDetailProgressPct')) $('modDetailProgressPct').textContent = pct + '%';
+    if ($('modDetailProgressBar')) $('modDetailProgressBar').style.width = pct + '%';
+  }
+
+  function updateModDetailAction() {
+    var btn = $('modDetailActionBtn');
+    var d = state.activeModDetail;
+    if (!btn || !d) return;
+    var pid = d.projectId || d.id;
+    var busy = pid ? state.modBusy[pid] : null;
+    if (d.core) {
+      btn.disabled = true;
+      btn.className = 'px-5 py-2 rounded-xl btn-emerald text-xs font-bold opacity-90 cursor-default min-w-[140px]';
+      btn.textContent = '\u2713 Core Installed';
+    } else if (busy) {
+      btn.disabled = true;
+      btn.className = 'px-5 py-2 rounded-xl btn-ghost-pvp text-xs font-bold opacity-90 cursor-wait min-w-[140px]';
+      btn.textContent = busy.mode === 'removing' ? 'Removing...' : ('Installing ' + Math.round(busy.pct || 0) + '%');
+    } else if (d.installed) {
+      btn.disabled = false;
+      btn.className = 'px-5 py-2 rounded-xl btn-emerald text-xs font-bold cursor-pointer min-w-[140px]';
+      btn.textContent = '\u2713 Installed (Remove)';
+    } else {
+      btn.disabled = false;
+      btn.className = 'px-5 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer min-w-[140px]';
+      btn.textContent = 'Install';
+    }
+    updateModDetailProgress();
+  }
+
+  function installOrRemoveMod(mod) {
+    if (!mod || mod.core) return;
+    var pid = mod.projectId || mod.id;
+    if (!pid || state.modBusy[pid]) return;
+    var isRemoving = !!mod.installed;
+    state.modBusy[pid] = {
+      mode: isRemoving ? 'removing' : 'installing',
+      title: mod.name || mod.title || pid,
+      step: isRemoving ? 'Removing files...' : 'Connecting to Modrinth...',
+      pct: isRemoving ? 40 : 8
+    };
+    renderModInstallBanner();
+    renderModrinth();
+    updateModDetailAction();
+    if (isRemoving) {
+      send('modrinthRemove', { projectId: pid, query: state.modQuery, category: state.modCategory }, 120000).then(function (list) {
+        delete state.modBusy[pid];
+        applyModsList(list);
+        if (state.activeModDetail && (state.activeModDetail.projectId === pid || state.activeModDetail.id === pid)) {
+          state.activeModDetail.installed = false;
+        }
+        showToast('Removed ' + (mod.name || mod.title));
+        renderModInstallBanner();
+        renderModrinth();
+        updateModDetailAction();
+      }).catch(function (err) {
+        delete state.modBusy[pid];
+        renderModInstallBanner();
+        renderModrinth();
+        updateModDetailAction();
+        showToast((err && err.message) || 'Remove failed.', true);
+      });
+    } else {
+      send('modrinthInstall', { projectId: pid, title: mod.name || mod.title, category: mod.cat || state.modCategory, query: state.modQuery }, 300000).then(function (list) {
+        delete state.modBusy[pid];
+        applyModsList(list);
+        if (state.activeModDetail && (state.activeModDetail.projectId === pid || state.activeModDetail.id === pid)) {
+          state.activeModDetail.installed = true;
+        }
+        showToast('Installed ' + (mod.name || mod.title) + ' from Modrinth!');
+        renderModInstallBanner();
+        renderModrinth();
+        updateModDetailAction();
+      }).catch(function (err) {
+        delete state.modBusy[pid];
+        renderModInstallBanner();
+        renderModrinth();
+        updateModDetailAction();
+        showToast((err && err.message) || 'Install failed.', true);
+      });
+    }
+  }
+
+  function renderModMarkdown(md) {
+    if (!md) return '<div class="text-[#8f9bb3]">No detailed description provided by the author.</div>';
+    var lines = String(md).replace(/\r\n/g, '\n').split('\n');
+    var out = [];
+    var inList = false;
+    function formatInline(s) {
+      var safe = esc(s);
+      safe = safe.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" class="max-w-full rounded-lg my-2 border border-[#222c41]" />');
+      safe = safe.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" data-ext-url="$2" class="mod-ext-link text-[#58a6ff] hover:underline">$1</a>');
+      safe = safe.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-[#141b2c] text-[#f5b942] font-mono text-[11px]">$1</code>');
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+      safe = safe.replace(/__([^_]+)__/g, '<strong class="text-white font-semibold">$1</strong>');
+      return safe;
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        continue;
+      }
+      if (/^<[^>]+>$/.test(line)) continue;
+      var h = line.match(/^(#{1,4})\s+(.+)$/);
+      if (h) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        var sz = h[1].length === 1 ? 'text-sm font-bold text-white pt-1' : 'text-xs font-bold text-white pt-1';
+        out.push('<div class="' + sz + '">' + formatInline(h[2]) + '</div>');
+        continue;
+      }
+      var li = line.match(/^[-*]\s+(.+)$/);
+      if (li) {
+        if (!inList) { out.push('<ul class="list-disc pl-4 space-y-1">'); inList = true; }
+        out.push('<li>' + formatInline(li[1]) + '</li>');
+        continue;
+      }
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push('<p>' + formatInline(line) + '</p>');
+    }
+    if (inList) out.push('</ul>');
+    return out.join('');
+  }
+
+  function openModLightbox(url, caption) {
+    var lb = $('modGalleryLightbox');
+    if (!lb || !url) return;
+    if ($('modLightboxImg')) $('modLightboxImg').src = url;
+    if ($('modLightboxCaption')) $('modLightboxCaption').textContent = caption || '';
+    lb.classList.remove('hidden');
+  }
+
+  function closeModLightbox() {
+    var lb = $('modGalleryLightbox');
+    if (lb) lb.classList.add('hidden');
+  }
+
+  function closeModDetailModal() {
+    var m = $('modDetailModal');
+    if (m) m.classList.add('hidden');
+    state.activeModDetail = null;
+  }
+
+  function openModDetailModal(mod) {
+    if (!mod) return;
+    var modal = $('modDetailModal');
+    if (!modal) return;
+    var pid = mod.projectId || (mod.core ? '' : mod.id);
+    state.activeModDetail = {
+      id: mod.id,
+      projectId: pid,
+      name: mod.name,
+      author: mod.author,
+      cat: mod.cat || state.modCategory,
+      installed: !!mod.installed,
+      core: !!mod.core,
+      projectUrl: pid ? ('https://modrinth.com/project/' + pid) : ''
+    };
+    var fallbackIcon = makeFallbackHeadUrl(mod.name || 'M');
+    var iconEl = $('modDetailIcon');
+    if (iconEl) {
+      iconEl.src = mod.icon || fallbackIcon;
+      iconEl.dataset.fallback = fallbackIcon;
+      bindImageFallbacks(modal);
+    }
+    if ($('modDetailTitle')) $('modDetailTitle').textContent = mod.name || 'Mod';
+    var catLabel = (mod.cat || state.modCategory) === 'resourcepacks' ? 'RESOURCE PACK' : ((mod.cat || state.modCategory) === 'shaders' ? 'SHADER' : 'MOD');
+    if ($('modDetailCatBadge')) $('modDetailCatBadge').textContent = catLabel;
+    if ($('modDetailCoreBadge')) $('modDetailCoreBadge').classList.toggle('hidden', !mod.core);
+    if ($('modDetailAuthor')) $('modDetailAuthor').textContent = 'by ' + (mod.author || 'Modrinth') + ' \u2022 Modrinth Verified';
+    if ($('modDetailSummary')) $('modDetailSummary').textContent = mod.desc || '';
+    if ($('modDetailStats')) {
+      var pills = [];
+      if (mod.downloads) pills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-white font-semibold">&#8595; ' + esc(mod.downloads) + ' downloads</span>');
+      pills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-[#2fc96b] font-semibold">&#10003; Modrinth Verified</span>');
+      $('modDetailStats').innerHTML = pills.join('');
+    }
+    if ($('modDetailTags')) $('modDetailTags').innerHTML = '';
+    if ($('modDetailGalleryWrap')) $('modDetailGalleryWrap').classList.add('hidden');
+    if ($('modDetailGallery')) $('modDetailGallery').innerHTML = '';
+    if ($('modDetailLinks')) $('modDetailLinks').classList.add('hidden');
+    if ($('modDetailOpenSiteBtn')) $('modDetailOpenSiteBtn').classList.toggle('hidden', !pid);
+    updateModDetailAction();
+    modal.classList.remove('hidden');
+
+    if (!pid) {
+      if ($('modDetailBody')) $('modDetailBody').innerHTML = '<p>' + esc(mod.desc || 'Core PvP Practice modpack file. Protected from removal.') + '</p>';
+      return;
+    }
+
+    if ($('modDetailBody')) {
+      $('modDetailBody').innerHTML = '<div class="flex items-center gap-2 text-[#8f9bb3] py-4"><span class="w-4 h-4 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin inline-block"></span><span>Loading full details &amp; screenshots from Modrinth...</span></div>';
+    }
+    var seq = ++state.modDetailSeq;
+    send('modrinthDetails', { projectId: pid }, 30000).then(function (det) {
+      if (seq !== state.modDetailSeq || !state.activeModDetail) return;
+      state.activeModDetail.installed = !!det.installed;
+      state.activeModDetail.core = !!det.core;
+      state.activeModDetail.projectUrl = det.projectUrl || state.activeModDetail.projectUrl;
+      state.activeModDetail.name = det.title || state.activeModDetail.name;
+      if (det.icon && $('modDetailIcon')) $('modDetailIcon').src = det.icon;
+      if ($('modDetailTitle')) $('modDetailTitle').textContent = det.title || mod.name;
+      if ($('modDetailSummary')) $('modDetailSummary').textContent = det.description || mod.desc || '';
+      if ($('modDetailCoreBadge')) $('modDetailCoreBadge').classList.toggle('hidden', !det.core);
+      var statPills = [];
+      if (det.downloads) statPills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-white font-semibold">&#8595; ' + esc(det.downloads) + ' downloads</span>');
+      if (det.followers) statPills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-[#c3cee2]">&#9733; ' + esc(det.followers) + ' followers</span>');
+      if (det.license) statPills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-[#8f9bb3]">' + esc(det.license) + '</span>');
+      if (det.updated) {
+        var dt = String(det.updated).slice(0, 10);
+        statPills.push('<span class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-[11px] text-[#8f9bb3]">Updated ' + esc(dt) + '</span>');
+      }
+      if ($('modDetailStats')) $('modDetailStats').innerHTML = statPills.join('');
+
+      var tags = [];
+      (det.loaders || []).slice(0, 4).forEach(function (l) {
+        tags.push('<span class="px-2 py-0.5 rounded-md bg-[#182236] border border-[#2b3752] text-[10px] font-bold text-[#9ec5ff] uppercase">' + esc(l) + '</span>');
+      });
+      (det.categories || []).slice(0, 6).forEach(function (c) {
+        tags.push('<span class="px-2 py-0.5 rounded-md bg-[#101624] border border-[#222c41] text-[10px] text-[#98a6c0] capitalize">' + esc(c) + '</span>');
+      });
+      if (Array.isArray(det.gameVersions) && det.gameVersions.length) {
+        var latestGv = det.gameVersions[det.gameVersions.length - 1];
+        tags.push('<span class="px-2 py-0.5 rounded-md bg-[#2fc96b]/15 border border-[#2fc96b]/35 text-[10px] font-bold text-[#2fc96b]">MC ' + esc(latestGv) + '</span>');
+      }
+      if ($('modDetailTags')) $('modDetailTags').innerHTML = tags.join('');
+
+      if (Array.isArray(det.gallery) && det.gallery.length && $('modDetailGalleryWrap') && $('modDetailGallery')) {
+        $('modDetailGalleryWrap').classList.remove('hidden');
+        $('modDetailGallery').innerHTML = det.gallery.slice(0, 8).map(function (g) {
+          return '<button type="button" data-img-url="' + esc(g.url) + '" data-img-cap="' + esc(g.title || g.description || '') + '" class="mod-gal-thumb shrink-0 rounded-xl overflow-hidden border border-[#222c41] hover:border-[#e5394f] transition cursor-pointer bg-[#070a12]">' +
+            '<img src="' + esc(g.url) + '" alt="" class="h-28 w-48 object-cover block" loading="lazy" /></button>';
+        }).join('');
+        $('modDetailGallery').querySelectorAll('.mod-gal-thumb').forEach(function (t) {
+          markBound(t, 'click');
+          t.addEventListener('click', function () { openModLightbox(t.dataset.imgUrl, t.dataset.imgCap); });
+        });
+      }
+
+      if ($('modDetailBody')) {
+        $('modDetailBody').innerHTML = renderModMarkdown(det.body || det.description);
+        $('modDetailBody').querySelectorAll('.mod-ext-link').forEach(function (a) {
+          a.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var u = a.dataset.extUrl;
+            if (u) send('openUrl', { url: u }).catch(function () { });
+          });
+        });
+      }
+
+      var links = [];
+      if (det.sourceUrl) links.push({ label: 'Source Code', url: det.sourceUrl });
+      if (det.wikiUrl) links.push({ label: 'Wiki / Guide', url: det.wikiUrl });
+      if (det.issuesUrl) links.push({ label: 'Issue Tracker', url: det.issuesUrl });
+      if (links.length && $('modDetailLinks')) {
+        $('modDetailLinks').classList.remove('hidden');
+        $('modDetailLinks').innerHTML = links.map(function (lk) {
+          return '<button type="button" data-link-url="' + esc(lk.url) + '" class="mod-res-link px-3 py-1.5 rounded-lg btn-ghost-pvp text-[11px] font-semibold cursor-pointer">' + esc(lk.label) + ' &#8599;</button>';
+        }).join('');
+        $('modDetailLinks').querySelectorAll('.mod-res-link').forEach(function (b) {
+          markBound(b, 'click');
+          b.addEventListener('click', function () { send('openUrl', { url: b.dataset.linkUrl }).catch(function () { }); });
+        });
+      }
+      updateModDetailAction();
+    }).catch(function (err) {
+      if (seq !== state.modDetailSeq) return;
+      if ($('modDetailBody')) $('modDetailBody').innerHTML = '<div class="text-[#ff6b7d]">Could not load full Modrinth details: ' + esc((err && err.message) || 'Network error') + '</div>';
+    });
+  }
+
   function renderModrinth() {
     var q = ($('modSearchInput').value || '').trim().toLowerCase();
     var grid = $('modrinthGrid');
     if (!grid) return;
     updateModsModeUI();
+    renderModInstallBanner();
 
     var installedAll = [].concat(state.modsCore || [], state.modsExtra || []);
     var countEl = $('installedModCount');
@@ -1317,7 +1637,6 @@
         return true;
       });
     } else {
-      // Show Modrinth results directly (never drop Modrinth's fuzzy/tag search matches via client-side substring filter).
       items = (state.modsResults || []).slice();
     }
 
@@ -1350,10 +1669,19 @@
     grid.innerHTML = items.map(function (m) {
       var fallbackIcon = makeFallbackHeadUrl(m.name || 'M');
       var iconSrc = m.icon ? esc(m.icon) : fallbackIcon;
-      var actionHtml = m.core
-        ? '<span class="px-3 py-1 rounded-lg bg-[#141b2c] text-[#8f9bb3] text-[11px] font-semibold border border-[#222c41]">Protected</span>'
-        : '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>';
-      return '<div class="pvp-card p-3.5 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200">' +
+      var pid = m.projectId || m.id;
+      var busy = state.modBusy[pid];
+      var actionHtml = '';
+      if (m.core) {
+        actionHtml = '<span class="px-3 py-1 rounded-lg bg-[#2fc96b]/15 text-[#2fc96b] text-[11px] font-bold border border-[#2fc96b]/35">&#10003; Installed</span>';
+      } else if (busy) {
+        var pctTxt = busy.mode === 'removing' ? 'Removing...' : ('Installing ' + Math.round(busy.pct || 0) + '%');
+        actionHtml = '<button disabled data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/55 flex items-center gap-1.5 cursor-wait">' +
+          '<span class="w-3 h-3 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin inline-block"></span>' + esc(pctTxt) + '</button>';
+      } else {
+        actionHtml = '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>';
+      }
+      return '<div data-card-mod-id="' + esc(m.id) + '" class="mod-card pvp-card p-3.5 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200 cursor-pointer">' +
         '<div class="flex items-start gap-3">' +
         '<img src="' + iconSrc + '" data-fallback="' + fallbackIcon + '" alt="" class="w-11 h-11 rounded-xl object-cover bg-[#101624] border border-[#222c41] shrink-0" />' +
         '<div class="min-w-0 flex-1">' +
@@ -1369,28 +1697,23 @@
     }).join('');
 
     bindImageFallbacks(grid);
+    grid.querySelectorAll('.mod-card').forEach(function (card) {
+      card.addEventListener('click', function () {
+        var mod = findModById(card.dataset.cardModId);
+        if (mod) openModDetailModal(mod);
+      });
+    });
     grid.querySelectorAll('.toggle-mod-btn').forEach(function (btn) {
       markBound(btn, 'click');
-      btn.addEventListener('click', function () {
-        var mod = null;
-        for (var i = 0; i < state.mods.length; i++) if (state.mods[i].id === btn.dataset.modId) { mod = state.mods[i]; break; }
-        if (!mod) return;
-        btn.disabled = true;
-        if (mod.installed) {
-          btn.textContent = 'Removing...';
-          send('modrinthRemove', { projectId: mod.id, query: state.modQuery, category: state.modCategory }).then(function (list) {
-            applyModsList(list);
-            showToast('Removed ' + mod.name);
-            renderModrinth();
-          }).catch(function (err) { btn.disabled = false; renderModrinth(); showToast(err.message, true); });
-        } else {
-          btn.textContent = 'Installing...';
-          send('modrinthInstall', { projectId: mod.id, title: mod.name, category: mod.cat || state.modCategory }, 300000).then(function (list) {
-            applyModsList(list);
-            showToast('Installed ' + mod.name + ' from Modrinth');
-            renderModrinth();
-          }).catch(function (err) { btn.disabled = false; renderModrinth(); showToast(err.message, true); });
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var mod = findModById(btn.dataset.modId);
+        if (!mod) {
+          showToast('Could not locate mod item. Refreshing list...', true);
+          loadMods();
+          return;
         }
+        installOrRemoveMod(mod);
       });
     });
   }
@@ -1969,7 +2292,7 @@
     state.gameDir = s.gameDir || state.gameDir;
     state.accounts = Array.isArray(s.accounts) ? s.accounts : [];
     state.settings = Object.assign({}, state.settings, s.settings || {});
-    state.mods = Array.isArray(s.mods) ? s.mods : state.mods;
+    if (Array.isArray(s.mods) && !state.modsCore.length) state.modsCore = s.mods.filter(function (m) { return m.core; });
     state.coreFiles = s.coreFiles || 0;
 
     var acc = getActiveAccount();
@@ -2154,6 +2477,23 @@
           else showToast('Minecraft closed. Launcher restored.');
         }
         stopLocalRun(data.stopped ? 'stopped' : 'idle');
+        break;
+      case 'modInstallProgress':
+        if (data.projectId) {
+          if (data.done) {
+            delete state.modBusy[data.projectId];
+          } else {
+            state.modBusy[data.projectId] = {
+              mode: 'installing',
+              title: data.title || data.projectId,
+              step: data.step || 'Downloading...',
+              pct: data.pct || 0
+            };
+          }
+          renderModInstallBanner();
+          if (state.activeTab === 'explore') renderModrinth();
+          updateModDetailAction();
+        }
         break;
       case 'repairProgress':
         if (data.stepLabel) showToast(data.stepLabel);
@@ -2533,6 +2873,22 @@
         loadMods();
       });
     });
+    bind('closeModDetailBtn', 'click', closeModDetailModal);
+    bind('modDetailActionBtn', 'click', function () {
+      var d = state.activeModDetail;
+      if (!d || d.core) return;
+      var mod = findModById(d.projectId || d.id) || d;
+      installOrRemoveMod(mod);
+    });
+    bind('modDetailOpenSiteBtn', 'click', function () {
+      var d = state.activeModDetail;
+      if (d && d.projectUrl) send('openUrl', { url: d.projectUrl }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('closeModLightboxBtn', 'click', closeModLightbox);
+    var detailBackdrop = $('modDetailModal');
+    if (detailBackdrop) detailBackdrop.addEventListener('click', function (e) { if (e.target === detailBackdrop) closeModDetailModal(); });
+    var lbBackdrop = $('modGalleryLightbox');
+    if (lbBackdrop) lbBackdrop.addEventListener('click', function (e) { if (e.target === lbBackdrop) closeModLightbox(); });
 
     // Looks tab
     bind('skinUploadInput', 'change', function (e) {

@@ -13,7 +13,8 @@ public sealed class LauncherBridge : IDisposable
     private readonly WebsiteSyncService _site = new();
     private readonly ModrinthService _modrinth;
     private readonly GoogleLinkService _google = new();
-    private readonly Dictionary<string, (DateTime At, object Data)> _modCache = new();
+    private readonly Dictionary<string, (DateTime At, List<ModrinthHit> Hits)> _modCache = new();
+    private readonly Dictionary<string, (DateTime At, ModrinthProjectDetails Details)> _modDetailCache = new();
     private LauncherConfig _config;
     private CancellationTokenSource? _installCts;
     private CancellationTokenSource? _launchCts;
@@ -178,8 +179,11 @@ public sealed class LauncherBridge : IDisposable
             case "modsList":
                 return await ModsListAsync(GetString(d, "query"), GetString(d, "category"));
 
+            case "modrinthDetails":
+                return await ModrinthDetailsAsync(GetString(d, "projectId"));
+
             case "modrinthInstall":
-                return await ModrinthInstallAsync(GetString(d, "projectId"), GetString(d, "title"), GetString(d, "category"));
+                return await ModrinthInstallAsync(GetString(d, "projectId"), GetString(d, "title"), GetString(d, "category"), GetString(d, "query"));
 
             case "modrinthRemove":
                 _modrinth.Remove(GetString(d, "projectId"));
@@ -358,15 +362,41 @@ public sealed class LauncherBridge : IDisposable
         return "https://userfiles.pvppractice.local/" + a.CustomBg;
     }
 
+    private static string ExtractModrinthProjectId(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return "";
+        int idx = url.IndexOf("cdn.modrinth.com/data/", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+            return "";
+        int start = idx + "cdn.modrinth.com/data/".Length;
+        int end = url.IndexOf('/', start);
+        return end > start ? url[start..end] : url[start..];
+    }
+
+    private static HashSet<string> CoreModrinthProjectIds(ManagedState managed)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PackFileRecord record in managed.CoreFiles)
+        {
+            string pid = ExtractModrinthProjectId(record.Url);
+            if (!string.IsNullOrWhiteSpace(pid))
+                ids.Add(pid);
+        }
+        return ids;
+    }
+
     private static IEnumerable<object> CoreModEntries(ManagedState managed)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (PackFileRecord record in managed.CoreFiles)
         {
             seen.Add(record.Path);
+            string pid = ExtractModrinthProjectId(record.Url);
             yield return new
             {
                 id = "core:" + record.Path,
+                projectId = pid,
                 name = Path.GetFileNameWithoutExtension(record.Path),
                 author = "PvP Practice Pack",
                 cat = CategoryFromPath(record.Path),
@@ -388,6 +418,7 @@ public sealed class LauncherBridge : IDisposable
             yield return new
             {
                 id = "core:" + file,
+                projectId = "",
                 name = Path.GetFileNameWithoutExtension(file),
                 author = "PvP Practice Pack",
                 cat = "mods",
@@ -836,37 +867,26 @@ public sealed class LauncherBridge : IDisposable
 
     private async Task<object> ModsListAsync(string query, string category)
     {
-        category = category is "mods" or "resourcepacks" or "shaders" ? category : "all";
+        category = category is "mods" or "resourcepacks" or "shaders" ? category : "mods";
         query = (query ?? "").Trim();
         ManagedState managed = ManagedFilesStore.Load();
         List<ExtraModRecord> extra = ExtraModsStore.Load();
-        var installedIds = new HashSet<string>(extra.Select(e => e.ProjectId), StringComparer.OrdinalIgnoreCase);
+        var extraIds = new HashSet<string>(extra.Select(e => e.ProjectId), StringComparer.OrdinalIgnoreCase);
+        var coreIds = CoreModrinthProjectIds(managed);
 
-        object? results = null;
+        List<ModrinthHit>? hits = null;
         string searchError = "";
         string cacheKey = (query + "|" + category).ToLowerInvariant();
         if (_modCache.TryGetValue(cacheKey, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(5))
         {
-            results = hit.Data;
+            hits = hit.Hits;
         }
         else
         {
             try
             {
-                List<ModrinthHit> hits = await _modrinth.SearchAsync(query, category, CancellationToken.None);
-                results = hits.Select(h => new
-                {
-                    id = h.ProjectId,
-                    name = h.Title,
-                    author = h.Author,
-                    cat = h.Category,
-                    downloads = FormatDownloads(h.Downloads),
-                    installed = installedIds.Contains(h.ProjectId),
-                    core = false,
-                    desc = h.Description,
-                    icon = h.IconUrl,
-                }).ToList();
-                _modCache[cacheKey] = (DateTime.UtcNow, results!);
+                hits = await _modrinth.SearchAsync(query, category, CancellationToken.None);
+                _modCache[cacheKey] = (DateTime.UtcNow, hits);
             }
             catch (Exception ex)
             {
@@ -875,36 +895,131 @@ public sealed class LauncherBridge : IDisposable
             }
         }
 
+        var results = (hits ?? new List<ModrinthHit>()).Select(h =>
+        {
+            bool isCore = coreIds.Contains(h.ProjectId);
+            bool isInstalled = isCore || extraIds.Contains(h.ProjectId);
+            return (object)new
+            {
+                id = h.ProjectId,
+                projectId = h.ProjectId,
+                slug = h.Slug,
+                name = h.Title,
+                author = h.Author,
+                cat = h.Category,
+                downloads = FormatDownloads(h.Downloads),
+                installed = isInstalled,
+                core = isCore,
+                desc = h.Description,
+                icon = h.IconUrl,
+            };
+        }).ToList();
+
         return new
         {
             core = CoreModEntries(managed).ToList(),
             extra = extra.Select(e => new
             {
                 id = e.ProjectId,
+                projectId = e.ProjectId,
                 name = e.Title,
                 author = "Modrinth",
                 cat = e.Category,
                 downloads = "",
                 installed = true,
                 core = false,
-                desc = "Installed from Modrinth (verified).",
+                desc = "Installed from Modrinth (" + e.Path + ").",
                 icon = "",
             }).ToList(),
-            results = results ?? new List<object>(),
+            results,
             searchError,
         };
     }
 
-    private async Task<object> ModrinthInstallAsync(string projectId, string title, string category)
+    private async Task<object> ModrinthDetailsAsync(string projectId)
     {
         if (string.IsNullOrWhiteSpace(projectId))
             throw new InvalidOperationException("Modrinth project id is missing.");
-        if (!IsPackInstalled(ManagedFilesStore.Load()))
+
+        ModrinthProjectDetails details;
+        if (_modDetailCache.TryGetValue(projectId, out var cached) && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(10))
+        {
+            details = cached.Details;
+        }
+        else
+        {
+            details = await _modrinth.GetProjectDetailsAsync(projectId, CancellationToken.None);
+            _modDetailCache[projectId] = (DateTime.UtcNow, details);
+        }
+
+        ManagedState managed = ManagedFilesStore.Load();
+        var coreIds = CoreModrinthProjectIds(managed);
+        var extraIds = new HashSet<string>(ExtraModsStore.Load().Select(e => e.ProjectId), StringComparer.OrdinalIgnoreCase);
+        bool isCore = coreIds.Contains(details.ProjectId);
+        bool isInstalled = isCore || extraIds.Contains(details.ProjectId);
+
+        return new
+        {
+            id = details.ProjectId,
+            slug = details.Slug,
+            title = details.Title,
+            description = details.Description,
+            body = details.Body,
+            projectType = details.ProjectType,
+            cat = details.Category,
+            icon = details.IconUrl,
+            downloads = FormatDownloads(details.Downloads),
+            followers = FormatDownloads(details.Followers),
+            categories = details.Categories,
+            loaders = details.Loaders,
+            gameVersions = details.GameVersions,
+            license = details.License,
+            updated = details.Updated,
+            published = details.Published,
+            sourceUrl = details.SourceUrl,
+            issuesUrl = details.IssuesUrl,
+            wikiUrl = details.WikiUrl,
+            projectUrl = details.ProjectUrl,
+            gallery = details.Gallery.Select(g => new { url = g.Url, title = g.Title, description = g.Description, featured = g.Featured }).ToList(),
+            installed = isInstalled,
+            core = isCore,
+        };
+    }
+
+    private async Task<object> ModrinthInstallAsync(string projectId, string title, string category, string query)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            throw new InvalidOperationException("Modrinth project id is missing.");
+        ManagedState managed = ManagedFilesStore.Load();
+        if (!IsPackInstalled(managed))
             throw new InvalidOperationException("Install the modpack first.");
-        var status = new Progress<string>(s => SendEvent("toast", new { message = s }));
-        await _modrinth.InstallAsync(projectId, title, category, status, CancellationToken.None);
-        _modCache.Clear();
-        return await ModsListAsync("", category);
+        if (CoreModrinthProjectIds(managed).Contains(projectId))
+            return await ModsListAsync(query, category);
+
+        string safeTitle = string.IsNullOrWhiteSpace(title) ? projectId : title;
+        SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Checking Modrinth versions...", pct = 12 });
+        var status = new Progress<string>(s => SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = s, pct = 28 }));
+        int lastPct = 28;
+        var dlProgress = new Progress<double>(ratio =>
+        {
+            int pct = Math.Clamp(30 + (int)Math.Round(ratio * 65.0), 30, 95);
+            if (pct != lastPct)
+            {
+                lastPct = pct;
+                SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Downloading " + safeTitle + " (" + pct + "%)", pct });
+            }
+        });
+        try
+        {
+            await _modrinth.InstallAsync(projectId, title, category, status, CancellationToken.None, dlProgress);
+            SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Installed!", pct = 100, done = true });
+        }
+        catch
+        {
+            SendEvent("modInstallProgress", new { projectId, title = safeTitle, step = "Failed", pct = 0, done = true, error = true });
+            throw;
+        }
+        return await ModsListAsync(query, category);
     }
 
     private static string FormatDownloads(long downloads) => downloads switch

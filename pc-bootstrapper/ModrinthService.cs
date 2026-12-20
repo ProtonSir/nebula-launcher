@@ -5,12 +5,46 @@ namespace PvPPractice;
 public sealed class ModrinthHit
 {
     public string ProjectId { get; set; } = "";
+    public string Slug { get; set; } = "";
     public string Title { get; set; } = "";
     public string Author { get; set; } = "";
     public string Description { get; set; } = "";
     public string Category { get; set; } = "mods";
     public long Downloads { get; set; }
     public string IconUrl { get; set; } = "";
+}
+
+public sealed class ModrinthGalleryItem
+{
+    public string Url { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public bool Featured { get; set; }
+}
+
+public sealed class ModrinthProjectDetails
+{
+    public string ProjectId { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string ProjectType { get; set; } = "mod";
+    public string Category { get; set; } = "mods";
+    public string IconUrl { get; set; } = "";
+    public long Downloads { get; set; }
+    public long Followers { get; set; }
+    public List<string> Categories { get; set; } = new();
+    public List<string> Loaders { get; set; } = new();
+    public List<string> GameVersions { get; set; } = new();
+    public string License { get; set; } = "";
+    public string Updated { get; set; } = "";
+    public string Published { get; set; } = "";
+    public string SourceUrl { get; set; } = "";
+    public string IssuesUrl { get; set; } = "";
+    public string WikiUrl { get; set; } = "";
+    public string ProjectUrl { get; set; } = "";
+    public List<ModrinthGalleryItem> Gallery { get; set; } = new();
 }
 
 /// <summary>Modrinth v2 API access, filtered per category for Minecraft 1.21.11 + Fabric. CurseForge and local .jar uploads are not supported.</summary>
@@ -84,6 +118,7 @@ public sealed class ModrinthService
             results.Add(new ModrinthHit
             {
                 ProjectId = GetString(hit, "project_id"),
+                Slug = GetString(hit, "slug"),
                 Title = GetString(hit, "title"),
                 Author = author,
                 Description = GetString(hit, "description"),
@@ -95,10 +130,105 @@ public sealed class ModrinthService
         return results;
     }
 
+    public async Task<ModrinthProjectDetails> GetProjectDetailsAsync(string projectId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            throw new InvalidOperationException("Modrinth project id is missing.");
+
+        string url = ApiBase + "/project/" + Uri.EscapeDataString(projectId.Trim());
+        using var cts = Net.WithTimeout(TimeSpan.FromSeconds(20), ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", "PvPPracticeLauncher/2.0 (pvp-practice.pages.dev)");
+        using HttpResponseMessage response = await _http.SendAsync(request, cts.Token);
+        response.EnsureSuccessStatusCode();
+        string json = await response.Content.ReadAsStringAsync(cts.Token);
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+        JsonElement root = doc.RootElement;
+        string pType = GetString(root, "project_type");
+        string slug = GetString(root, "slug");
+        string cat = pType switch
+        {
+            "resourcepack" => "resourcepacks",
+            "shader" => "shaders",
+            _ => "mods",
+        };
+        string pathType = pType switch
+        {
+            "resourcepack" => "resourcepack",
+            "shader" => "shader",
+            _ => "mod",
+        };
+
+        var details = new ModrinthProjectDetails
+        {
+            ProjectId = GetString(root, "id"),
+            Slug = slug,
+            Title = GetString(root, "title"),
+            Description = GetString(root, "description"),
+            Body = GetString(root, "body"),
+            ProjectType = pType,
+            Category = cat,
+            IconUrl = GetString(root, "icon_url"),
+            Downloads = root.TryGetProperty("downloads", out JsonElement d) && d.TryGetInt64(out long dl) ? dl : 0,
+            Followers = root.TryGetProperty("followers", out JsonElement fl) && fl.TryGetInt64(out long flv) ? flv : 0,
+            Updated = GetString(root, "updated"),
+            Published = GetString(root, "published"),
+            SourceUrl = GetString(root, "source_url"),
+            IssuesUrl = GetString(root, "issues_url"),
+            WikiUrl = GetString(root, "wiki_url"),
+            ProjectUrl = !string.IsNullOrWhiteSpace(slug)
+                ? "https://modrinth.com/" + pathType + "/" + slug
+                : "https://modrinth.com/project/" + projectId,
+        };
+
+        if (root.TryGetProperty("license", out JsonElement lic) && lic.ValueKind == JsonValueKind.Object)
+        {
+            string licName = GetString(lic, "name");
+            string licId = GetString(lic, "id");
+            details.License = !string.IsNullOrWhiteSpace(licName) ? licName : licId;
+        }
+        if (root.TryGetProperty("categories", out JsonElement cats) && cats.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement c in cats.EnumerateArray())
+                if (c.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(c.GetString()))
+                    details.Categories.Add(c.GetString()!);
+        if (root.TryGetProperty("loaders", out JsonElement loaders) && loaders.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement l in loaders.EnumerateArray())
+                if (l.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(l.GetString()))
+                    details.Loaders.Add(l.GetString()!);
+        if (root.TryGetProperty("game_versions", out JsonElement gvs) && gvs.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement gv in gvs.EnumerateArray())
+                if (gv.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gv.GetString()))
+                    details.GameVersions.Add(gv.GetString()!);
+        if (root.TryGetProperty("gallery", out JsonElement gal) && gal.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement g in gal.EnumerateArray())
+            {
+                string gUrl = GetString(g, "url");
+                if (string.IsNullOrWhiteSpace(gUrl)) continue;
+                details.Gallery.Add(new ModrinthGalleryItem
+                {
+                    Url = gUrl,
+                    Title = GetString(g, "title"),
+                    Description = GetString(g, "description"),
+                    Featured = g.TryGetProperty("featured", out JsonElement feat) && feat.ValueKind == JsonValueKind.True,
+                });
+            }
+        }
+        return details;
+    }
+
     /// <summary>Installs the newest compatible file for a Modrinth project into the game folder.</summary>
-    public async Task<ExtraModRecord> InstallAsync(string projectId, string title, string category, IProgress<string>? status, CancellationToken ct)
+    public async Task<ExtraModRecord> InstallAsync(
+        string projectId,
+        string title,
+        string category,
+        IProgress<string>? status,
+        CancellationToken ct,
+        IProgress<double>? downloadProgress = null)
     {
         category = NormalizeCategory(category);
+        status?.Report("Finding compatible " + (category == "resourcepacks" ? "resource pack" : category == "shaders" ? "shader" : "Fabric 1.21.11 mod") + " version...");
 
         JsonElement version = default;
         bool hasVersion = false;
@@ -221,7 +351,7 @@ public sealed class ModrinthService
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
         status?.Report("Downloading " + fileName + "...");
-        await Downloader.DownloadAsync(_http, fileUrl, target, hashes, null, ct);
+        await Downloader.DownloadAsync(_http, fileUrl, target, hashes, downloadProgress, ct);
 
         if (string.IsNullOrWhiteSpace(title))
             title = Path.GetFileNameWithoutExtension(fileName);
