@@ -692,7 +692,7 @@
 
                 <!-- STATE C: RUNNING -> LIVE TIMER ON TOP + STOP BOX BELOW -->
                 <div id="runningControlBox" class="hidden flex flex-col items-stretch min-w-[205px] rounded-xl bg-[#0b0f19]/95 border border-[#222c41] p-2.5 shadow-2xl">
-                  <div class="flex items-center justify-between gap-3 px-1 pb-2 border-b border-[#222c41]">
+                  <div id="runningTimerRow" class="flex items-center justify-between gap-3 px-1 pb-2 border-b border-[#222c41] rounded-lg transition" title="Timer">
                     <div class="flex items-center gap-1.5">
                       <span class="w-2 h-2 rounded-full bg-[#2fc96b] animate-pulse"></span>
                       <span id="runningPhaseLabel" class="text-[11px] font-semibold text-[#eef2f8]">Launching...</span>

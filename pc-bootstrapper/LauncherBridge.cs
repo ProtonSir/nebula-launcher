@@ -669,12 +669,38 @@ public sealed class LauncherBridge : IDisposable
     {
         try
         {
-            if (launchingDelayMs > 0)
-                await Task.Delay(launchingDelayMs);
+            if (IsSelfTest)
+            {
+                if (launchingDelayMs > 0)
+                    await Task.Delay(launchingDelayMs);
+            }
+            else
+            {
+                // Wait until Minecraft's actual window/overlay appears (up to 120s) before hiding/closing launcher.
+                var waitStart = DateTime.UtcNow;
+                bool windowReady = false;
+                while (!process.HasExited && (DateTime.UtcNow - waitStart).TotalSeconds < 120)
+                {
+                    try
+                    {
+                        process.Refresh();
+                        if (process.MainWindowHandle != IntPtr.Zero)
+                        {
+                            windowReady = true;
+                            break;
+                        }
+                    }
+                    catch { }
+                    await Task.Delay(400);
+                }
+                if (windowReady && !process.HasExited)
+                    await Task.Delay(1200);
+            }
+
             if (!process.HasExited)
             {
                 _phase = "running";
-                Log.Info("Game phase: Running. PID=" + process.Id);
+                Log.Info("Game phase: Running (window visible). PID=" + process.Id);
                 SendEvent("gamePhase", new { phase = "running", pid = process.Id });
                 if (!IsSelfTest)
                     ApplyLaunchBehavior(_config.LaunchBehavior, started: true);
