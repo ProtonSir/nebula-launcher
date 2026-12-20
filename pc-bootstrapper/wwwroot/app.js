@@ -148,7 +148,7 @@
     { id: 'clownpierce', name: 'ClownPierce', tag: 'PvP Legend', ign: 'ClownPierce' },
     { id: 'marlow', name: 'Marlow', tag: 'MCTiers', ign: 'Marlowww' },
     { id: 'dream', name: 'Dream', tag: 'Popular', ign: 'Dream' },
-    { id: 'protonsir', name: 'ProtonSir', tag: 'PvP Practice', ign: 'ProtonSir' },
+    { id: 'protonsir', name: 'ProtonSir', tag: 'PvP Practice', ign: 'ProtonSir', localUrl: 'skins/protonsir.png' },
     { id: 'jumperwho', name: 'JumperWho', tag: 'PvP', ign: 'JumperWho' },
     { id: 'firebreathman', name: 'FireBreathMan', tag: 'PvP', ign: 'FireBreathMan' },
     { id: 'fruitberries', name: 'Fruitberries', tag: 'PvP', ign: 'Fruitberries' },
@@ -456,8 +456,75 @@
       });
   }
 
-  // Loads a real skin PNG: mc-heads.net first, minotar.net as fallback.
+  var localSkinThumbCache = {};
+  function findLocalSkinUrl(username) {
+    var key = String(username || '').toLowerCase();
+    for (var i = 0; i < skinPresets.length; i++) {
+      if (skinPresets[i].localUrl && String(skinPresets[i].ign || skinPresets[i].name || '').toLowerCase() === key) {
+        return skinPresets[i].localUrl;
+      }
+    }
+    return '';
+  }
+
+  function hydrateLocalSkinThumbs(container) {
+    if (!container) return;
+    container.querySelectorAll('img[data-local-skin]').forEach(function (img) {
+      var localUrl = img.getAttribute('data-local-skin');
+      if (!localUrl) return;
+      if (localSkinThumbCache[localUrl]) { img.src = localSkinThumbCache[localUrl]; return; }
+      var raw = new Image();
+      raw.onload = function () {
+        try {
+          var s = 4; // 16x32 front view scaled 4x -> 64x128 crisp pixel art
+          var c = document.createElement('canvas');
+          c.width = 16 * s; c.height = 32 * s;
+          var g = c.getContext('2d');
+          g.imageSmoothingEnabled = false;
+          // Head (base + hat)
+          g.drawImage(raw, 8, 8, 8, 8, 4 * s, 0, 8 * s, 8 * s);
+          if (raw.height >= 64) g.drawImage(raw, 40, 8, 8, 8, 4 * s, 0, 8 * s, 8 * s);
+          // Torso (base + jacket)
+          g.drawImage(raw, 20, 20, 8, 12, 4 * s, 8 * s, 8 * s, 12 * s);
+          if (raw.height >= 64) g.drawImage(raw, 20, 36, 8, 12, 4 * s, 8 * s, 8 * s, 12 * s);
+          // Right Arm (viewer left)
+          g.drawImage(raw, 44, 20, 4, 12, 0, 8 * s, 4 * s, 12 * s);
+          if (raw.height >= 64) g.drawImage(raw, 44, 36, 4, 12, 0, 8 * s, 4 * s, 12 * s);
+          // Left Arm (viewer right)
+          if (raw.height >= 64) {
+            g.drawImage(raw, 36, 52, 4, 12, 12 * s, 8 * s, 4 * s, 12 * s);
+            g.drawImage(raw, 52, 52, 4, 12, 12 * s, 8 * s, 4 * s, 12 * s);
+          } else {
+            g.drawImage(raw, 44, 20, 4, 12, 12 * s, 8 * s, 4 * s, 12 * s);
+          }
+          // Right Leg (viewer left)
+          g.drawImage(raw, 4, 20, 4, 12, 4 * s, 20 * s, 4 * s, 12 * s);
+          if (raw.height >= 64) g.drawImage(raw, 4, 36, 4, 12, 4 * s, 20 * s, 4 * s, 12 * s);
+          // Left Leg (viewer right)
+          if (raw.height >= 64) {
+            g.drawImage(raw, 20, 52, 4, 12, 8 * s, 20 * s, 4 * s, 12 * s);
+            g.drawImage(raw, 4, 52, 4, 12, 8 * s, 20 * s, 4 * s, 12 * s);
+          } else {
+            g.drawImage(raw, 4, 20, 4, 12, 8 * s, 20 * s, 4 * s, 12 * s);
+          }
+          var dataUrl = c.toDataURL('image/png');
+          localSkinThumbCache[localUrl] = dataUrl;
+          img.src = dataUrl;
+        } catch (e) { }
+      };
+      raw.src = localUrl;
+    });
+  }
+
+  // Loads a real skin PNG: embedded local override first (e.g. ProtonSir),
+  // then mc-heads.net, then minotar.net as fallback.
   function fetchSkinDataUrl(username) {
+    var localUrl = findLocalSkinUrl(username);
+    if (localUrl) {
+      return urlToDataUrl(localUrl).catch(function () {
+        return urlToDataUrl('https://mc-heads.net/skin/' + encodeURIComponent(username));
+      });
+    }
     return urlToDataUrl('https://mc-heads.net/skin/' + encodeURIComponent(username))
       .catch(function () { return urlToDataUrl('https://minotar.net/skin/' + encodeURIComponent(username)); });
   }
@@ -2614,12 +2681,13 @@
           '<p class="text-xs text-[#8f9bb3]">Click &#9733; Save on any Discover skin or upload your own .png skin — custom uploads are always saved here automatically.</p></div>';
       } else {
         sGrid.innerHTML = list.map(function (s, idx) {
-          var thumb = s.dataUrl ? s.dataUrl : ('https://mc-heads.net/body/' + encodeURIComponent(s.ign || s.name) + '/100');
+          var localSkin = !s.dataUrl ? findLocalSkinUrl(s.ign || s.name) : '';
+          var thumb = s.dataUrl ? s.dataUrl : (localSkin ? localSkin : ('https://mc-heads.net/body/' + encodeURIComponent(s.ign || s.name) + '/100'));
           var fb = makeFallbackHeadUrl(s.name);
           var on = !!(acc && s.dataUrl && acc.skinUrl === s.dataUrl);
           return '<div class="relative group">' +
             '<button type="button" data-saved-skin-idx="' + idx + '" class="saved-skin-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
-            '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(thumb) + '" data-fallback="' + fb + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
+            '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(thumb) + '"' + (localSkin ? (' data-local-skin="' + esc(localSkin) + '"') : '') + ' data-fallback="' + fb + '" loading="lazy" alt="" class="h-24 object-contain" style="image-rendering:pixelated" /></div>' +
             '<div class="text-xs font-bold text-white truncate pr-5">' + esc(s.name) + '</div>' +
             '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag || 'Saved') + '</div></button>' +
             '<button type="button" data-unsave-skin-idx="' + idx + '" title="Remove from Saved" class="unsave-skin-btn absolute top-2 right-2 w-6 h-6 rounded-lg bg-[#0b0f19]/85 border border-white/15 text-[11px] text-[#8f9bb3] hover:text-white hover:bg-[#e5394f] flex items-center justify-center cursor-pointer transition">&times;</button></div>';
@@ -2633,9 +2701,11 @@
         var on = activeSkinId === s.id;
         var saved = isSkinSaved(s.ign);
         var fallback = makeFallbackHeadUrl(s.name);
+        var localSkin = s.localUrl || '';
+        var thumbSrc = localSkin ? localSkin : ('https://mc-heads.net/body/' + encodeURIComponent(s.ign) + '/100');
         return '<div class="relative group">' +
           '<button type="button" data-skin-ign="' + esc(s.ign) + '" data-skin-name="' + esc(s.name) + '" class="skin-pick-btn w-full p-2.5 rounded-xl border ' + (on ? 'bg-white/[0.09] border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.06]') + ' text-left cursor-pointer transition">' +
-          '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="https://mc-heads.net/body/' + encodeURIComponent(s.ign) + '/100" data-fallback="' + fallback + '" loading="lazy" alt="" class="h-24 object-contain" /></div>' +
+          '<div class="w-full h-24 rounded-lg mb-2 flex items-center justify-center bg-[#070a12]/70 overflow-hidden"><img src="' + esc(thumbSrc) + '"' + (localSkin ? (' data-local-skin="' + esc(localSkin) + '"') : '') + ' data-fallback="' + fallback + '" loading="lazy" alt="" class="h-24 object-contain" style="image-rendering:pixelated" /></div>' +
           '<div class="text-xs font-bold text-white truncate">' + esc(s.name) + '</div>' +
           '<div class="text-[10px] text-[#8f9bb3] truncate">' + esc(s.tag) + '</div></button>' +
           '<button type="button" data-save-skin-ign="' + esc(s.ign) + '" data-save-skin-name="' + esc(s.name) + '" data-save-skin-tag="' + esc(s.tag) + '" title="' + (saved ? 'Remove from Saved' : 'Save Skin') + '" class="save-skin-btn absolute top-2 right-2 w-6 h-6 rounded-lg border text-[11px] flex items-center justify-center cursor-pointer transition ' + (saved ? 'bg-white/15 border-white/30 text-[#f5b942]' : 'bg-[#0b0f19]/80 border-white/10 text-[#8f9bb3] hover:text-white hover:border-white/25') + '">' + (saved ? '&#9733;' : '&#9734;') + '</button></div>';
@@ -2647,6 +2717,7 @@
       }
     }
     bindImageFallbacks(sGrid);
+    hydrateLocalSkinThumbs(sGrid);
 
     var cGrid = $('capePresetGrid');
     if (isSavedMode) {
