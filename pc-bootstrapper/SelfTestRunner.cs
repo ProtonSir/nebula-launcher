@@ -63,8 +63,18 @@ public static class SelfTestRunner
         Finish(form, lines, checks, failed, resultPath);
     }
 
+    private static string DecodeJsString(string raw, string fallback)
+    {
+        try { return JsonSerializer.Deserialize<string>(raw) ?? fallback; }
+        catch { return fallback; }
+    }
+
     private static async Task RunPhase1Async(MainForm form, CliOptions options, Action<string, bool, string> check)
     {
+        // Every button in index.html must have a click handler (zero dead buttons).
+        string auditText = DecodeJsString(await form.ExecuteScriptAsync("JSON.stringify(window.__pvpTest.auditButtons())"), "audit failed");
+        check("no-unbound-buttons", auditText == "[]", auditText == "[]" ? "every button in the page has a click handler" : "unbound=" + auditText);
+
         // Part 0 backups: both must exist and hold files before any edit.
         string webBackup = @"C:\Users\lenovo\Downloads\mods pro - Copy\practicebots-src\backups\web-leaderboard-backup-2026-12-20";
         string bootBackup = @"C:\Users\lenovo\Downloads\freebuff\pc-bootstrapper-backup-2026-12-20";
@@ -129,6 +139,64 @@ public static class SelfTestRunner
         bool modsPulse = GetBool(s, "installPulsing");
         check("mods-locked-pulses-install-button", modsPulse,
             $"installButtonPulsing={modsPulse}, toast=\"{GetStr(s, "toast")}\"");
+
+        // Pencil button opens #customizeModal. Theme colors and True Colors / Blended Monochrome save to config.
+        await form.ExecuteScriptAsync("window.__pvpTest.click('openCustomizeBtn')");
+        await Task.Delay(250);
+        s = await SnapshotAsync(form);
+        bool customizeOpened = GetBool(s, "customizeModalVisible");
+        await form.ExecuteScriptAsync("document.querySelector('.color-theme-card[data-theme=end]').click()");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "theme") == "end", 5000);
+        bool themeChanged = GetStr(s, "theme") == "end";
+        await form.ExecuteScriptAsync("window.__pvpTest.click('bgModeBlendBtn')");
+        bool blendPersisted = false;
+        var blendWait = Stopwatch.StartNew();
+        while (blendWait.ElapsedMilliseconds < 5000)
+        {
+            if (ConfigStore.Load().BgStyleMode == "blend") { blendPersisted = true; break; }
+            await Task.Delay(150);
+        }
+        s = await SnapshotAsync(form);
+        bool blendChanged = GetStr(s, "bgMode") == "blend";
+        LauncherConfig customizeCfg = ConfigStore.Load();
+        bool customizePersisted = customizeCfg.SelectedBg == "end" && blendPersisted;
+        // Back to defaults, then close the modal.
+        await form.ExecuteScriptAsync("document.querySelector('.color-theme-card[data-theme=arena]').click()");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "theme") == "arena", 5000);
+        bool themeReset = GetStr(s, "theme") == "arena";
+        await form.ExecuteScriptAsync("window.__pvpTest.click('bgModeAdaptiveBtn')");
+        bool modeReset = false;
+        var modeWait = Stopwatch.StartNew();
+        while (modeWait.ElapsedMilliseconds < 5000)
+        {
+            if (ConfigStore.Load().BgStyleMode == "adaptive") { modeReset = true; break; }
+            await Task.Delay(150);
+        }
+        // Upload a tiny PNG through the real hidden file input; it must save to the account and show in the modal.
+        await form.ExecuteScriptAsync(
+            "(function(){var b64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';" +
+            "var bytes=Uint8Array.from(atob(b64),function(c){return c.charCodeAt(0);});" +
+            "var f=new File([bytes],'bg.png',{type:'image/png'});" +
+            "var dt=new DataTransfer();dt.items.add(f);" +
+            "var inp=document.getElementById('customBgUpload');inp.files=dt.files;inp.dispatchEvent(new Event('change'));" +
+            "})()");
+        s = await WaitSnapshotAsync(form, x => GetBool(x, "hasCustomBg") && GetStr(x, "customizeBgLabel") == "Change Custom Image", 10000);
+        bool bgUploaded = GetBool(s, "hasCustomBg") && GetStr(s, "customizeBgLabel") == "Change Custom Image";
+        string accountsText = File.Exists(AppPaths.AccountsPath) ? File.ReadAllText(AppPaths.AccountsPath) : "";
+        bool bgPersisted = accountsText.Contains("\"custom_bg\": \"backgrounds/", StringComparison.Ordinal);
+        await form.ExecuteScriptAsync("window.__pvpTest.click('removeCustomBgBtn')");
+        s = await WaitSnapshotAsync(form, x => !GetBool(x, "hasCustomBg"), 8000);
+        bool bgRemoved = !GetBool(s, "hasCustomBg");
+
+        await form.ExecuteScriptAsync("window.__pvpTest.click('closeCustomizeBtn')");
+        await Task.Delay(200);
+        s = await SnapshotAsync(form);
+        bool customizeClosed = !GetBool(s, "customizeModalVisible");
+        bool customizeOk = customizeOpened && themeChanged && blendChanged && customizePersisted && themeReset && modeReset && customizeClosed;
+        check("customize-modal-theme-and-bg-mode-persist", customizeOk,
+            $"opened={customizeOpened}, themeChanged={themeChanged}, blendChanged={blendChanged}, saved_theme={customizeCfg.SelectedBg}, saved_bg_mode={customizeCfg.BgStyleMode}, reset_theme={themeReset}, reset_mode={modeReset}, closed={customizeClosed}");
+        check("custom-background-upload-and-remove-persist", bgUploaded && bgPersisted && bgRemoved,
+            $"uploaded={bgUploaded}, saved_in_accounts_json={bgPersisted}, removed={bgRemoved}");
 
         // Add a second Local account. The first account becomes a side character on the carousel.
         await form.ExecuteScriptAsync("window.__pvpTest.click('navAccounts')");
@@ -229,6 +297,23 @@ public static class SelfTestRunner
         bool packState = modFiles > 0 && config.InstalledPackVersion.Length > 0;
         check("first-install-writes-pack-state", packState,
             $"game\\mods files={modFiles}, installed_pack_version={config.InstalledPackVersion}, installed_mc_version={config.InstalledMcVersion}, installed_fabric_version={config.InstalledFabricVersion}, game_dir={config.GameDir}");
+
+        // Quick Home buttons next to Play: compass opens Mods (switchTab('mods')), shirt opens Looks.
+        await form.ExecuteScriptAsync("window.__pvpTest.click('quickModsBtn')");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "explore", 4000);
+        bool quickModsOk = GetStr(s, "activeTab") == "explore";
+        await form.ExecuteScriptAsync("window.__pvpTest.click('quickLooksBtn')");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "looks", 4000);
+        bool quickLooksOk = GetStr(s, "activeTab") == "looks";
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navPlay')");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "play", 4000);
+        bool backPlayOk = GetStr(s, "activeTab") == "play";
+        check("home-quick-buttons-open-mods-and-looks", quickModsOk && quickLooksOk && backPlayOk,
+            $"quickModsOpenedMods={quickModsOk}, quickLooksOpenedLooks={quickLooksOk}, backToPlay={backPlayOk}");
+
+        // Audit again after dynamic buttons (accounts, carousel, mods, looks) were rendered.
+        string auditText2 = DecodeJsString(await form.ExecuteScriptAsync("JSON.stringify(window.__pvpTest.auditButtons())"), "audit failed");
+        check("no-unbound-buttons-after-render", auditText2 == "[]", auditText2 == "[]" ? "every rendered button has a click handler" : "unbound=" + auditText2);
 
         // Launch progress (Minecraft / Fabric / Java 21 download) must show the live step and percent
         // in the launch progress modal, and hide when the launch stops.

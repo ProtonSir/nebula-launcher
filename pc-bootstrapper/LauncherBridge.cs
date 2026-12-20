@@ -282,6 +282,7 @@ public sealed class LauncherBridge : IDisposable
             hideCharacter = _config.HideCharacter,
             preferredBrowser = _config.PreferredBrowser,
             selectedBg = _config.SelectedBg,
+            bgStyleMode = _config.BgStyleMode,
             hasCustomBg = active != null && !string.IsNullOrEmpty(active.CustomBg),
             tutorialDone = _config.TutorialDone,
         };
@@ -918,6 +919,9 @@ public sealed class LauncherBridge : IDisposable
                 break;
             case "selectedBg":
                 _config.SelectedBg = GetString(d, "value");
+                break;
+            case "bgStyleMode":
+                _config.BgStyleMode = GetString(d, "value");
                 break;
             case "tutorialDone":
                 _config.TutorialDone = GetBool(d, "value", false);

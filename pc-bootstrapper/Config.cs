@@ -53,6 +53,10 @@ public sealed class LauncherConfig
     [JsonPropertyName("selected_bg")]
     public string SelectedBg { get; set; } = "arena";
 
+    /// <summary>"adaptive" (True Colors) or "blend" (Blended Monochrome) for a custom background image.</summary>
+    [JsonPropertyName("bg_style_mode")]
+    public string BgStyleMode { get; set; } = "adaptive";
+
     [JsonPropertyName("tutorial_done")]
     public bool TutorialDone { get; set; }
 
@@ -69,6 +73,7 @@ public sealed class LauncherConfig
         PreferredBrowser = PreferredBrowser is "chrome" or "edge" or "opera" or "system" ? PreferredBrowser : "chrome";
         GameDir ??= "";
         SelectedBg = SelectedBg is "arena" or "end" or "emerald" or "cobalt" ? SelectedBg : "arena";
+        BgStyleMode = BgStyleMode is "adaptive" or "blend" ? BgStyleMode : "adaptive";
     }
 }
 

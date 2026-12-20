@@ -20,7 +20,7 @@
     settings: {
       ramGb: 4, ramAuto: true, fullscreen: false, resWidth: 1280, resHeight: 720,
       launchBehavior: 'minimize', simDownloads: 2, customCursor: true, hideCharacter: false,
-      preferredBrowser: 'chrome', selectedBg: 'arena', hasCustomBg: false, tutorialDone: true
+      preferredBrowser: 'chrome', selectedBg: 'arena', bgStyleMode: 'adaptive', hasCustomBg: false, tutorialDone: true
     },
     mods: [], coreFiles: 0,
     activeKey: '',
@@ -427,11 +427,14 @@
   var bgBlendMode = 'adaptive';
 
   function setBgStyleMode(mode) {
-    bgBlendMode = mode;
+    bgBlendMode = mode === 'blend' ? 'blend' : 'adaptive';
+    state.settings.bgStyleMode = bgBlendMode;
+    mode = bgBlendMode;
     var img = $('heroCustomImg');
     var tint = $('heroAmbientTint');
     var bAdaptive = $('bgModeAdaptiveBtn');
     var bBlend = $('bgModeBlendBtn');
+    if (!img || !tint || !bAdaptive || !bBlend) return;
     if (mode === 'adaptive') {
       img.classList.remove('opacity-55', 'mix-blend-luminosity');
       img.classList.add('opacity-85');
@@ -499,6 +502,7 @@
     setToggleDom('toggleHideChar', s.hideCharacter);
     if ($('browserSelect')) $('browserSelect').value = s.preferredBrowser;
     applyTheme(s.selectedBg);
+    setBgStyleMode(s.bgStyleMode || 'adaptive');
   }
 
   // ------------------------------------------------------------------ carousel (skinview3d)
@@ -747,6 +751,7 @@
     }).join('');
 
     list.querySelectorAll('.dd-acc-item').forEach(function (btn) {
+      markBound(btn, 'click');
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         state.dropdownOpen = false;
@@ -976,6 +981,7 @@
     }).join('');
 
     grid.querySelectorAll('.toggle-mod-btn').forEach(function (btn) {
+      markBound(btn, 'click');
       btn.addEventListener('click', function () {
         var mod = null;
         for (var i = 0; i < state.mods.length; i++) if (state.mods[i].id === btn.dataset.modId) mod = state.mods[i];
@@ -1064,12 +1070,14 @@
     });
 
     sGrid.querySelectorAll('.skin-pick-btn').forEach(function (b) {
+      markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
         send('setSkinPreset', { accountId: acc.id, skin: b.dataset.skin }).catch(function (err) { showToast(err.message, true); });
       });
     });
     cGrid.querySelectorAll('.cape-pick-btn').forEach(function (b) {
+      markBound(b, 'click');
       b.addEventListener('click', function () {
         if (!acc) { showToast('Add a Minecraft account first.', true); return; }
         send('setCape', { accountId: acc.id, cape: b.dataset.cape }).catch(function (err) { showToast(err.message, true); });
@@ -1100,6 +1108,7 @@
     }).join('');
 
     grid.querySelectorAll('.select-acc-btn').forEach(function (b) {
+      markBound(b, 'click');
       b.addEventListener('click', function () {
         send('switchAccount', { id: b.dataset.selectAcc }).then(function () {
           var acc = getActiveAccount();
@@ -1108,6 +1117,7 @@
       });
     });
     grid.querySelectorAll('.link-google-acc-btn').forEach(function (b) {
+      markBound(b, 'click');
       b.addEventListener('click', function () {
         var acc = null;
         for (var i = 0; i < state.accounts.length; i++) if (state.accounts[i].id === b.dataset.linkAcc) acc = state.accounts[i];
@@ -1123,6 +1133,9 @@
   // ------------------------------------------------------------------ tabs and tour
 
   function switchTab(tabName, fromTour) {
+    if (tabName === 'mods') tabName = 'explore';
+    if (tabName === 'customize') { openCustomizeModal(); return; }
+    closeCustomizeModal();
     if (tabName === 'explore' && !state.installed) {
       if (state.installing) {
         openPackModal();
@@ -1149,7 +1162,6 @@
       renderHomeState();
       if (!state.lbCache[state.lbFilter]) refreshLeaderboard(state.lbFilter);
     }
-    if (tabName === 'customize') renderCustomizeTab();
     if (!fromTour && state.tourStep >= 0) {
       var step = tourSteps[state.tourStep];
       if (step && step.requireTab === tabName) setTimeout(renderTourStep, 200);
@@ -1254,23 +1266,41 @@
     }
   }
 
+  function openCustomizeModal() {
+    var m = $('customizeModal');
+    if (!m) return;
+    renderCustomizeTab();
+    applyTheme(state.settings.selectedBg || 'arena');
+    setBgStyleMode(state.settings.bgStyleMode || 'adaptive');
+    m.classList.remove('hidden');
+  }
+
+  function closeCustomizeModal() {
+    var m = $('customizeModal');
+    if (m) m.classList.add('hidden');
+  }
+
   function renderCustomizeTab() {
     var acc = getActiveAccount();
     var hasBg = !!(acc && acc.customBgUrl);
     var thumb = $('customBgThumb');
     var removeBtn = $('removeCustomBgBtn');
+    var card = $('customBgCard');
+    var arena = $('defaultArenaImgBtn');
     if (hasBg) {
       thumb.src = acc.customBgUrl;
       thumb.classList.remove('hidden');
       removeBtn.classList.remove('hidden');
       $('customBgLabelText').textContent = 'Change Custom Image';
-      $('customBgCard').classList.add('border-[#e5394f]');
-      $('defaultArenaImgBtn').classList.remove('border-[#e5394f]');
+      if (card) { card.classList.remove('border-[#222c41]'); card.classList.add('border-[#e5394f]'); }
+      if (arena) { arena.classList.remove('border-[#e5394f]'); arena.classList.add('border-[#222c41]'); }
     } else {
       thumb.classList.add('hidden');
       thumb.removeAttribute('src');
       removeBtn.classList.add('hidden');
       $('customBgLabelText').textContent = 'Upload Custom Image';
+      if (card) { card.classList.remove('border-[#e5394f]'); card.classList.add('border-[#222c41]'); }
+      if (arena) { arena.classList.remove('border-[#222c41]'); arena.classList.add('border-[#e5394f]'); }
     }
   }
 
@@ -1380,6 +1410,8 @@
     if (state.activeTab === 'accounts') renderAccounts();
     if (state.activeTab === 'explore') renderModrinth();
     if (state.activeTab === 'looks') renderLooks();
+    var customizeEl = $('customizeModal');
+    if (customizeEl && !customizeEl.classList.contains('hidden')) renderCustomizeTab();
 
     if (!state.ready) {
       state.ready = true;
@@ -1576,14 +1608,25 @@
 
   // ------------------------------------------------------------------ event wiring
 
+  function markBound(el, ev) {
+    if (!el) return;
+    var list = el.dataset.bound ? el.dataset.bound.split(' ') : [];
+    if (list.indexOf(ev) < 0) list.push(ev);
+    el.dataset.bound = list.join(' ').trim();
+  }
+
   function bind(id, event, fn) {
     var el = $(id);
-    if (el) el.addEventListener(event, fn);
+    if (el) {
+      el.addEventListener(event, fn);
+      markBound(el, event);
+    }
   }
 
   function bindToggle(id, cb) {
     var btn = $(id);
     if (!btn) return;
+    markBound(btn, 'click');
     btn.addEventListener('click', function () {
       var next = btn.dataset.on !== 'true';
       setToggleDom(id, next);
@@ -1592,7 +1635,7 @@
   }
 
   function wireEvents() {
-    document.querySelectorAll('.top-tab').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
+    document.querySelectorAll('.top-tab').forEach(function (b) { markBound(b, 'click'); b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
     bind('brandHomeBtn', 'click', function () { switchTab('play'); });
     document.querySelectorAll('.open-site-link').forEach(function (link) {
       link.addEventListener('click', function (e) {
@@ -1707,6 +1750,7 @@
     });
 
     document.querySelectorAll('.lb-seg-btn').forEach(function (btn) {
+      markBound(btn, 'click');
       btn.addEventListener('click', function () {
         state.lbFilter = btn.dataset.lb;
         document.querySelectorAll('.lb-seg-btn').forEach(function (b) {
@@ -1718,8 +1762,10 @@
     });
     document.querySelectorAll('.demo-rank-btn').forEach(function (btn) {
       if (btn.parentElement) btn.parentElement.style.display = 'none';
+      btn.remove();
     });
     document.querySelectorAll('.fr-seg-btn').forEach(function (btn) {
+      markBound(btn, 'click');
       btn.addEventListener('click', function () {
         state.friendsTab = btn.dataset.ftab;
         document.querySelectorAll('.fr-seg-btn').forEach(function (b) {
@@ -1751,7 +1797,7 @@
       }
     });
     bind('openBrowserGoogleBtn', 'click', function () {
-      if (!state.google) return;
+      if (!state.google) { showToast('The sign-in link is not ready yet.', true); return; }
       send('googleOpenBrowser').then(function (res) {
         $('openBrowserGoogleLabel').textContent = 'Waiting for Google sign-in in ' + res.browser + '...';
         showToast('Opened ' + res.browser + '. Finish signing in, then return here.');
@@ -1801,24 +1847,47 @@
     });
     bind('closeAccountsBtn', 'click', function () { switchTab('play'); });
 
-    // Customize background / quick home shortcuts (never dead buttons)
-    bind('openCustomizeBtn', 'click', function () { switchTab('customize'); });
-    bind('closeCustomizeBtn', 'click', function () { switchTab('play'); });
-    bind('quickModsBtn', 'click', function () { switchTab('explore'); });
+    // Customize Theme & Background modal / quick home shortcuts (never dead buttons)
+    bind('openCustomizeBtn', 'click', function () { openCustomizeModal(); });
+    bind('closeCustomizeBtn', 'click', function () { closeCustomizeModal(); });
+    bind('customizeModal', 'click', function (e) { if (e.target === $('customizeModal')) closeCustomizeModal(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var m = $('customizeModal');
+        if (m && !m.classList.contains('hidden')) closeCustomizeModal();
+      }
+    });
+    bind('quickModsBtn', 'click', function () { switchTab('mods'); });
     bind('quickLooksBtn', 'click', function () { switchTab('looks'); });
     document.querySelectorAll('.color-theme-card').forEach(function (c) {
+      markBound(c, 'click');
       c.addEventListener('click', function () {
         if (c.dataset.theme === 'auto') {
           showToast('Auto Match follows the colors of an uploaded image. Pick a color to set it yourself.');
           return;
         }
+        var prev = state.settings.selectedBg || 'arena';
+        applyTheme(c.dataset.theme);
         send('setSetting', { key: 'selectedBg', value: c.dataset.theme }).then(function () {
           showToast('Updated launcher ambient color (your background image stays intact).');
-        }).catch(function (err) { showToast(err.message, true); });
+        }).catch(function (err) {
+          applyTheme(prev);
+          showToast(err.message, true);
+        });
       });
     });
-    bind('bgModeAdaptiveBtn', 'click', function () { setBgStyleMode('adaptive'); showToast('Image set to True Colors'); });
-    bind('bgModeBlendBtn', 'click', function () { setBgStyleMode('blend'); showToast('Image set to Blended Monochrome (tinted by your chosen color)'); });
+    bind('bgModeAdaptiveBtn', 'click', function () {
+      setBgStyleMode('adaptive');
+      send('setSetting', { key: 'bgStyleMode', value: 'adaptive' }).then(function () {
+        showToast('Background set to True Colors (saved).');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('bgModeBlendBtn', 'click', function () {
+      setBgStyleMode('blend');
+      send('setSetting', { key: 'bgStyleMode', value: 'blend' }).then(function () {
+        showToast('Background set to Blended Monochrome (saved).');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
     bind('defaultArenaImgBtn', 'click', function () {
       send('clearBg').then(function () { showToast('Restored Default Obsidian Arena background.'); }).catch(function (err) { showToast(err.message, true); });
     });
@@ -1847,8 +1916,15 @@
       clearTimeout(state.modSearchTimer);
       state.modSearchTimer = setTimeout(loadMods, 450);
     });
-    bind('filterInstalledBtn', 'click', function () { state.onlyInstalledMods = !state.onlyInstalledMods; renderModrinth(); });
+    bind('filterInstalledBtn', 'click', function () {
+      state.onlyInstalledMods = !state.onlyInstalledMods;
+      var fb = $('filterInstalledBtn');
+      if (fb) fb.classList.toggle('btn-emerald', state.onlyInstalledMods);
+      renderModrinth();
+      showToast(state.onlyInstalledMods ? 'Showing installed mods only.' : 'Showing all Modrinth results.');
+    });
     document.querySelectorAll('.mod-cat-btn').forEach(function (btn) {
+      markBound(btn, 'click');
       btn.addEventListener('click', function () {
         state.modCategory = btn.dataset.cat;
         document.querySelectorAll('.mod-cat-btn').forEach(function (b) {
@@ -2017,6 +2093,12 @@
       }).catch(function (err) { showToast(err.message, true); });
     });
 
+    // Legacy setup wizard modal (not opened by the launcher; bound so no button is dead)
+    bind('closeInstallerModal', 'click', function () { $('installerModal').classList.add('hidden'); });
+    bind('wizCancelBtn', 'click', function () { $('installerModal').classList.add('hidden'); showToast('Setup cancelled.'); });
+    bind('wizBrowseBtn', 'click', function () { showToast('Use the PvP Practice Setup installer to choose the install folder.'); });
+    bind('wizInstallBtn', 'click', function () { showToast('Run PvP Practice-Setup to install the launcher files.'); });
+
     // Tutorial
     bind('headerHelpBtn', 'click', startInteractiveTour);
     bind('tourSkipBtn', 'click', endTour);
@@ -2091,6 +2173,19 @@
 
   // ------------------------------------------------------------------ test hook
 
+  // Returns a label for each button without a click handler (used by the self-test audit).
+  function collectUnboundButtons() {
+    var missing = [];
+    var list = document.querySelectorAll('button');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (b.disabled) continue;
+      if (b.dataset.bound && b.dataset.bound.indexOf('click') >= 0) continue;
+      missing.push(b.id ? ('#' + b.id) : ((b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30) || (b.className || '').split(' ')[0] || 'button'));
+    }
+    return missing;
+  }
+
   window.__pvpTest = {
     ready: false,
     snapshot: function () {
@@ -2125,6 +2220,11 @@
         packVersion: state.packVersion,
         toast: $('toastMsg').textContent,
         theme: state.settings.selectedBg,
+        bgMode: state.settings.bgStyleMode || bgBlendMode,
+        customizeModalVisible: !$('customizeModal').classList.contains('hidden'),
+        customizeBgLabel: $('customBgLabelText').textContent,
+        hasCustomBg: !!(getActiveAccount() && getActiveAccount().customBgUrl),
+        unboundButtons: collectUnboundButtons(),
         accountIds: state.accounts.map(function (a) { return a.id; }),
         centerAccId: (function () { var el = document.querySelector('.carousel-item.is-center'); return el ? (el.dataset.accId || '') : ''; })(),
         sideAccIds: Array.prototype.map.call(document.querySelectorAll('.carousel-item.is-side'), function (el) { return el.dataset.accId; }),
@@ -2139,6 +2239,9 @@
       var el = $(id);
       if (el) el.click();
       return !!el;
+    },
+    auditButtons: function () {
+      return collectUnboundButtons();
     },
     emitEvent: function (name, data) {
       handleEvent(name, data || {});
