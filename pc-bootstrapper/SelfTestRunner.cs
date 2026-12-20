@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 
 namespace PvPPractice;
@@ -64,6 +65,27 @@ public static class SelfTestRunner
 
     private static async Task RunPhase1Async(MainForm form, CliOptions options, Action<string, bool, string> check)
     {
+        // Part 0 backups: both must exist and hold files before any edit.
+        string webBackup = @"C:\Users\lenovo\Downloads\mods pro - Copy\practicebots-src\backups\web-leaderboard-backup-2026-12-20";
+        string bootBackup = @"C:\Users\lenovo\Downloads\freebuff\pc-bootstrapper-backup-2026-12-20";
+        int webBackupFiles = Directory.Exists(webBackup) ? Directory.GetFiles(webBackup, "*", SearchOption.AllDirectories).Length : 0;
+        int bootBackupFiles = Directory.Exists(bootBackup) ? Directory.GetFiles(bootBackup, "*", SearchOption.AllDirectories).Length : 0;
+        check("backup-web-leaderboard-exists", webBackupFiles > 0, $"path={webBackup}, files={webBackupFiles}");
+        check("backup-pc-bootstrapper-exists", bootBackupFiles > 0, $"path={bootBackup}, files={bootBackupFiles}");
+
+        // Live pc-manifest.json on Cloudflare Pages must return JSON (not the website HTML).
+        PackManifest? liveManifest = await new PackSyncer(Net.Client, 2).FetchManifestAsync(CancellationToken.None);
+        bool manifestOk = liveManifest != null
+            && liveManifest.PackVersion == "7.5.8"
+            && liveManifest.MinecraftVersion == "1.21.11"
+            && liveManifest.FabricLoaderVersion == "0.20.1"
+            && liveManifest.MrpackUrl.EndsWith("/downloads/PVP-Practice-7.5.8-PC.mrpack", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(liveManifest.MrpackSha256);
+        check("live-pc-manifest-fetch", manifestOk,
+            liveManifest == null
+                ? "fetch failed: " + CliOptions.ManifestUrl + " (see bootstrapper.log)"
+                : $"url={CliOptions.ManifestUrl}, pack_version={liveManifest.PackVersion}, mc={liveManifest.MinecraftVersion}, fabric={liveManifest.FabricLoaderVersion}, mrpack_url={liveManifest.MrpackUrl}, sha256={(liveManifest.MrpackSha256.Length >= 12 ? liveManifest.MrpackSha256[..12] + "..." : liveManifest.MrpackSha256)}");
+
         JsonElement s = await SnapshotAsync(form);
         bool clean = GetInt(s, "accounts") == 0 && !GetBool(s, "installed") && GetBool(s, "playLocked");
         check("clean-launch-0-accounts-play-locked", clean,
@@ -92,6 +114,69 @@ public static class SelfTestRunner
         check("local-account-unlocks-play", unlocked,
             $"accounts={GetInt(s, "accounts")}, active={GetStr(s, "activeName")} ({GetStr(s, "activeType")}), playText=\"{GetStr(s, "playText")}\", playLocked={GetBool(s, "playLocked")}");
 
+        // Looks must unlock with 1 account even before the modpack is installed; Mods stays locked.
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navLooks')");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "looks", 4000);
+        bool looksBeforeInstall = GetStr(s, "activeTab") == "looks" && GetBool(s, "looksUnlocked");
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navPlay')");
+        await Task.Delay(250);
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navExplore')");
+        await Task.Delay(350);
+        s = await SnapshotAsync(form);
+        bool modsStillLocked = GetStr(s, "activeTab") != "explore" && GetStr(s, "toast").ToLowerInvariant().Contains("install the modpack");
+        check("looks-unlocked-before-install-mods-still-locked", looksBeforeInstall && modsStillLocked,
+            $"looksTabOpened={looksBeforeInstall}, looksUnlocked={GetBool(s, "looksUnlocked")}, activeTabAfterModsClick={GetStr(s, "activeTab")}, toast=\"{GetStr(s, "toast")}\"");
+
+        // Add a second Local account. The first account becomes a side character on the carousel.
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navAccounts')");
+        await Task.Delay(250);
+        await form.ExecuteScriptAsync("window.__pvpTest.click('openAddAccountModalBtn')");
+        await Task.Delay(250);
+        await form.ExecuteScriptAsync("document.getElementById('newLocalUsername').value = 'SidePlayer'; window.__pvpTest.click('addLocalAccountBtn')");
+        s = await WaitSnapshotAsync(form, x => GetInt(x, "accounts") == 2 && GetStr(x, "activeName") == "SidePlayer", 6000);
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navPlay')");
+        await Task.Delay(500);
+        s = await SnapshotAsync(form);
+        string firstAccId = "";
+        if (s.TryGetProperty("accountIds", out JsonElement accIds) && accIds.ValueKind == JsonValueKind.Array && accIds.GetArrayLength() > 0)
+            firstAccId = accIds[0].GetString() ?? "";
+        string sideAccId = "";
+        if (s.TryGetProperty("sideAccIds", out JsonElement sideIds) && sideIds.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement sid in sideIds.EnumerateArray())
+            {
+                if (sid.GetString() == firstAccId) { sideAccId = firstAccId; break; }
+            }
+        if (sideAccId.Length == 0)
+            sideAccId = firstAccId;
+
+        // Real DOM click on the side carousel character (its inner area, not the pill).
+        await form.ExecuteScriptAsync("(function(){ var el = document.querySelector('.carousel-item.is-side[data-acc-id=\"" + sideAccId + "\"]'); if (!el) return false; var t = el.querySelector('.carousel-inner') || el; t.click(); return true; })()");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeName") == "TestPlayer" && GetStr(x, "centerAccId") == firstAccId, 8000);
+        bool switched = GetStr(s, "activeName") == "TestPlayer" && GetStr(s, "centerAccId") == firstAccId && firstAccId.Length > 0;
+        check("side-carousel-click-switches-account", switched,
+            $"clickedSideId={sideAccId}, active={GetStr(s, "activeName")}, centerAccId={GetStr(s, "centerAccId")}, activeTab={GetStr(s, "activeTab")}");
+
+        // Clicking the center 3D canvas only rotates the model: it must not open Looks.
+        await form.ExecuteScriptAsync("(function(){ var c = document.querySelector('.carousel-item.is-center canvas'); if (c) c.click(); return !!c; })()");
+        await Task.Delay(350);
+        s = await SnapshotAsync(form);
+        bool canvasStays = GetStr(s, "activeTab") == "play";
+        string tabAfterCanvas = GetStr(s, "activeTab");
+        // Only the "Skins & Capes" pill opens Looks.
+        await form.ExecuteScriptAsync("(function(){ var p = document.querySelector('.carousel-item.is-center .skins-pill'); if (p) p.click(); return !!p; })()");
+        s = await WaitSnapshotAsync(form, x => GetStr(x, "activeTab") == "looks", 4000);
+        bool pillOpens = GetStr(s, "activeTab") == "looks";
+        await form.ExecuteScriptAsync("window.__pvpTest.click('navPlay')");
+        await Task.Delay(250);
+        check("center-canvas-rotates-only-pill-opens-looks", canvasStays && pillOpens,
+            $"activeTabAfterCanvasClick={tabAfterCanvas}, canvasStayedOnPlay={canvasStays}, pillOpenedLooks={pillOpens}");
+
+        // A user-added extra mod in mods/ must survive the pack sync untouched.
+        Directory.CreateDirectory(Path.Combine(AppPaths.GameDir, "mods"));
+        string extraModPath = Path.Combine(AppPaths.GameDir, "mods", "zz-user-extra-mod.jar");
+        byte[] extraModBytes = Encoding.UTF8.GetBytes("USER-ADDED EXTRA MOD - keep me");
+        File.WriteAllBytes(extraModPath, extraModBytes);
+
         // Install the modpack with the real Install Modpack button.
         await form.ExecuteScriptAsync("window.__pvpTest.click('installPackBtn')");
         s = await WaitSnapshotAsync(form, x => GetBool(x, "installed") && GetInt(x, "packDoneCount") >= 1, 20 * 60 * 1000);
@@ -104,6 +189,14 @@ public static class SelfTestRunner
         bool optionsOk = optionsText.Contains("narrator:0") && optionsText.Contains("onboardAccessibility:false");
         check("options.txt-narrator-0-and-onboardAccessibility-false", optionsOk,
             $"path={optionsPath}, exists={File.Exists(optionsPath)}, narrator:0={optionsText.Contains("narrator:0")}, onboardAccessibility:false={optionsText.Contains("onboardAccessibility:false")}");
+
+        // User-added extra mod: same bytes on disk and not tracked by the modpack.
+        ManagedState managedAfter = ManagedFilesStore.Load();
+        bool extraBytesOk = File.Exists(extraModPath) && File.ReadAllBytes(extraModPath).AsSpan().SequenceEqual(extraModBytes);
+        bool extraTracked = managedAfter.Files.Any(f => f.Equals("mods/zz-user-extra-mod.jar", StringComparison.OrdinalIgnoreCase))
+            || managedAfter.CoreFiles.Any(c => c.Path.Equals("mods/zz-user-extra-mod.jar", StringComparison.OrdinalIgnoreCase));
+        check("user-extra-mod-survives-pack-sync", extraBytesOk && !extraTracked,
+            $"path={extraModPath}, exists={File.Exists(extraModPath)}, bytesUnchanged={extraBytesOk}, trackedByModpack={extraTracked}, managedFiles={managedAfter.Files.Count}");
 
         string modsDir = Path.Combine(AppPaths.GameDir, "mods");
         int modFiles = Directory.Exists(modsDir) ? Directory.GetFiles(modsDir).Length : 0;

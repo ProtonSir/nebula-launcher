@@ -44,6 +44,11 @@ The launcher can also be started as a single `PvPPractice.exe`.
    exponential retries, and `Simultaneous Downloads` from Settings (1-16,
    default 2). `saves/`, `screenshots/`, `options.txt` and `tiers.txt` are never
    written or removed by the pack sync.
+   **Auto-update:** every launch and every Play check `pc-manifest.json`. When
+   `pack_version` changes, only files tracked in `managed_files.json` are
+   updated (delta: overrides are rewritten only when their bytes changed) and
+   stale old pack files are removed. Extra mods added by the user in `mods/`
+   are never modified or deleted.
 3. **Game launch (`GameRunner.cs`):** needs at least one account (Microsoft or
    Local; Google linking is optional). Starts Minecraft with the RAM setting,
    Fullscreen and Resolution from `config.json`. The **STOP (End Task)** button
@@ -54,21 +59,28 @@ The launcher can also be started as a single `PvPPractice.exe`.
    `CmlLib.Core.Auth.Microsoft` and unlimited Local accounts (offline UUID).
    Each account stores `google_linked`, `skin`, `skin_path`, `cape` and
    `custom_bg` in `accounts.json`.
-5. **Link with Google (`GoogleLinkService.cs`):** Google OAuth 2.0 with PKCE.
-   The link opens in the Preferred Login Browser (Chrome by default, fallback
-   System Default) and **Copy Link** puts it on the clipboard. Google returns to
-   the loopback listener `http://127.0.0.1:<port>/callback`.
-   The Google OAuth client must allow loopback redirect URIs. Optional
-   `google_client_id` / `google_client_secret` values in `pc-manifest.json`
-   override the defaults.
-6. **Leaderboard (`WebsiteSyncService.cs`):** reads the Cloudflare-cached JSON
-   from `https://pvp-practice-api.protonsir.workers.dev/api/leaderboard` (the
-   same data the website uses; `pvp-practice.pages.dev` returns the HTML page
-   for every path). Top 10 are shown; when the player's rank from
+5. **Link with Google (`GoogleLinkService.cs`):** a web-relayed link. The
+   launcher opens
+   `https://pvp-practice.pages.dev/#launcher-link?port=<port>&state=<state>&ign=<IGN>`
+   in the Preferred Login Browser (Chrome by default, fallback System Default).
+   The website runs its normal Google sign-in (or reuses the active site
+   session) and redirects the browser to the launcher loopback listener
+   `http://127.0.0.1:<port>/callback?state=..&token=..&email=..&ign=..`. The
+   website session token is saved per account (`website_token` in
+   `accounts.json`) and used for the Friends tab. **Copy Link** copies the relay
+   link to the clipboard.
+6. **Leaderboard and Friends (`WebsiteSyncService.cs`):** reads the
+   Cloudflare-cached JSON from
+   `https://pvp-practice-api.protonsir.workers.dev/api/leaderboard` (the same
+   data the website uses; `pvp-practice.pages.dev` returns the HTML page for
+   every path). Top 10 are shown; when the player's rank from
    `/api/player/<IGN>` is outside Top 10, the pinned **Your Global Standing**
-   bar is shown. Responses are cached in memory for 5 minutes and tab switches
-   use the cache with no network calls. `pvp-practice.pages.dev` links open in
-   the preferred browser.
+   bar is shown. Friends and friend requests come from
+   `GET /api/social/hub` with the saved website session token (Bearer). A
+   website account must have its Minecraft IGN linked on the site once (6-letter
+   game code) before the hub returns friends. Responses are cached in memory
+   for 5 minutes and tab switches use the cache with no network calls.
+   `pvp-practice.pages.dev` links open in the preferred browser.
 7. **Mods (`ModrinthService.cs`):** real Modrinth v2 API filtered to
    Minecraft 1.21.11 + Fabric (`mods`, `resourcepacks`, `shaders`). CurseForge
    and local `.jar` uploads are blocked. All core modpack files are marked
@@ -76,8 +88,15 @@ The launcher can also be started as a single `PvPPractice.exe`.
 8. **Looks:** the center carousel character uses a live WebGL `skinview3d`
    viewer (25 degree 3/4 default view: `playerObject.rotation.y = -0.42`,
    raised front-right camera, `IdleAnimation`, mouse-drag rotation). Side
-   characters and the Looks preview use cached skinview3d snapshots. Custom
-   `.png` skins (64x64 or 64x32) and 3D capes are stored per account.
+   characters and the Looks preview use cached skinview3d snapshots. Preset
+   skins are shaded 64x64 textures that paint only the base UV faces (the
+   overlay layer stays transparent). Accounts on the default skin first try
+   their real Minecraft skin from `https://minotar.net/skin/<IGN>` and fall back
+   to the shaded preset when offline. Custom `.png` skins (64x64 or 64x32) and
+   3D capes are stored per account. The **Looks** tab unlocks with 1 account;
+   **Mods** stays locked until the modpack is installed. Clicking a side
+   carousel character switches the active account; the center character only
+   rotates (drag), and the `Skins & Capes` pill opens Looks.
    `skinview3d`, Tailwind and Lucide are bundled locally under
    `pc-bootstrapper/wwwroot/vendor` so the UI works offline.
 9. **Settings:** RAM slider, Fullscreen, Resolution, Launch Behavior,

@@ -109,6 +109,9 @@ public sealed class LauncherBridge : IDisposable
         switch (action)
         {
             case "hello":
+                // Every normal launch checks pc-manifest.json for a pack update in the background.
+                if (!IsSelfTest)
+                    _ = Task.Run(AutoUpdateOnStartupAsync);
                 return new { ok = true };
 
             case "getState":
@@ -165,13 +168,8 @@ public sealed class LauncherBridge : IDisposable
                 return await BuildLeaderboardAsync(GetString(d, "filter"));
 
             case "getFriends":
-                // Friends and friend requests need a website session. No extra database calls are made here.
-                return new
-                {
-                    friends = Array.Empty<object>(),
-                    requests = Array.Empty<object>(),
-                    linked = _accounts.Active?.GoogleLinked ?? false,
-                };
+                // Uses the website session token saved by the web-relayed Google link (cached 5 min).
+                return await BuildFriendsAsync();
 
             case "modsList":
                 return await ModsListAsync(GetString(d, "query"), GetString(d, "category"));
@@ -304,7 +302,7 @@ public sealed class LauncherBridge : IDisposable
 
         return new
         {
-            packVersion = string.IsNullOrWhiteSpace(_config.InstalledPackVersion) ? "7.5.4" : _config.InstalledPackVersion,
+            packVersion = string.IsNullOrWhiteSpace(_config.InstalledPackVersion) ? "7.5.8" : _config.InstalledPackVersion,
             mcVersion = string.IsNullOrWhiteSpace(_config.InstalledMcVersion) ? "1.21.11" : _config.InstalledMcVersion,
             fabricVersion = string.IsNullOrWhiteSpace(_config.InstalledFabricVersion) ? "0.20.1" : _config.InstalledFabricVersion,
             installed,
@@ -359,7 +357,7 @@ public sealed class LauncherBridge : IDisposable
                 icon = "",
             };
         }
-        // Override .jar files under mods/ (for example PVP-Practice-7.5.4.jar) are core mods too.
+        // Override .jar files under mods/ (for example PVP-Practice-7.5.8.jar) are core mods too.
         foreach (string file in managed.Files)
         {
             if (!file.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) || !file.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
@@ -484,6 +482,21 @@ public sealed class LauncherBridge : IDisposable
             return new { started = true, pid = testProcess.Id };
         }
 
+        // Play also checks pc-manifest.json: a new pack_version is delta-updated before Minecraft starts.
+        // User-added mods, saves/ and tiers.txt are never touched by the pack sync.
+        try
+        {
+            Log.Info("Play: checking pc-manifest.json for pack updates.");
+            await InstallFlowAsync();
+            managed = ManagedFilesStore.Load();
+            if (!IsPackInstalled(managed))
+                throw new InvalidOperationException("Install the modpack first.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warn("Play auto-update check did not finish: " + ex.Message);
+        }
+
         var sync = new SyncResult
         {
             PackVersion = managed.PackVersion,
@@ -606,25 +619,14 @@ public sealed class LauncherBridge : IDisposable
 
     // ------------------------------------------------------------------ accounts / google
 
-    private async Task<object> GoogleBeginAsync(string accountId)
+    private Task<object> GoogleBeginAsync(string accountId)
     {
         Account account = _accounts.Find(accountId) ?? throw new InvalidOperationException("Account not found.");
-        PackManifest? manifest = PackSyncer.LastManifest;
-        if (manifest == null)
-        {
-            try
-            {
-                var syncer = new PackSyncer(Net.Client, _config.SimDownloads);
-                manifest = await syncer.FetchManifestAsync(CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn("Could not read Google client settings from the manifest: " + ex.Message);
-            }
-        }
-        string url = _google.Begin(account.Id, manifest?.GoogleClientId, manifest?.GoogleClientSecret);
+        // Web-relayed link: the website (pvp-practice.pages.dev/#launcher-link) does the Google
+        // sign-in with its own OAuth client, then redirects to the launcher loopback callback.
+        string url = _google.Begin(account.Id, account.Name);
         string browserKey = _config.PreferredBrowser;
-        return new
+        object result = new
         {
             url,
             browserKey,
@@ -632,16 +634,18 @@ public sealed class LauncherBridge : IDisposable
             accountId = account.Id,
             accountName = account.Name,
         };
+        return Task.FromResult(result);
     }
 
-    private void OnGoogleCompleted(string accountId, bool ok, string message)
+    private void OnGoogleCompleted(string accountId, bool ok, string message, string email, string token)
     {
         try
         {
             if (ok)
             {
-                _accounts.MarkGoogleLinked(accountId, message);
-                SendEvent("googleResult", new { ok = true, accountId, email = message });
+                string display = string.IsNullOrWhiteSpace(email) ? message : email;
+                _accounts.MarkGoogleLinked(accountId, display, token);
+                SendEvent("googleResult", new { ok = true, accountId, email = display });
             }
             else
             {
@@ -654,6 +658,49 @@ public sealed class LauncherBridge : IDisposable
             SendEvent("googleResult", new { ok = false, accountId, error = ex.Message });
         }
         SendEvent("state", BuildState());
+    }
+
+    private async Task AutoUpdateOnStartupAsync()
+    {
+        try
+        {
+            if (_installing || (_gameProcess != null && !_gameProcess.HasExited))
+                return;
+            Log.Info("Startup auto-update check.");
+            await InstallFlowAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Startup auto-update did not finish: " + ex.Message);
+        }
+    }
+
+    private async Task<object> BuildFriendsAsync()
+    {
+        Account? acc = _accounts.Active;
+        if (acc == null || !acc.GoogleLinked || string.IsNullOrWhiteSpace(acc.WebsiteToken))
+        {
+            return new
+            {
+                status = "not_linked",
+                message = acc != null && acc.GoogleLinked
+                    ? "This account was linked before website sessions were saved. Unlink and Link with Google again to load Friends."
+                    : "Link with Google to sync Friends & Rivals from pvp-practice.pages.dev.",
+                linked = acc?.GoogleLinked ?? false,
+                friends = Array.Empty<object>(),
+                requests = Array.Empty<object>(),
+            };
+        }
+
+        FriendsData data = await _site.GetFriendsAsync(acc.WebsiteToken, CancellationToken.None);
+        return new
+        {
+            status = data.Status,
+            message = data.Message,
+            linked = true,
+            friends = data.Friends.Select(f => new { name = f.Name, points = f.Points, tier = f.Tier, streak = f.Streak }).ToList(),
+            requests = data.Requests.Select(r => new { name = r.Name, points = r.Points, tier = r.Tier }).ToList(),
+        };
     }
 
     // ------------------------------------------------------------------ leaderboard

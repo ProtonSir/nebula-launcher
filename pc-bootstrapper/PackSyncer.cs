@@ -364,6 +364,7 @@ public sealed class PackSyncer
         else
         {
             progress.Report(new PackProgress("Installing pack files...", 95, total, total));
+            int overrideUnchanged = 0;
             foreach (ZipArchiveEntry entry in zip.Entries)
             {
                 string entryName = entry.FullName.Replace('\\', '/');
@@ -386,12 +387,18 @@ public sealed class PackSyncer
 
                 ct.ThrowIfCancellationRequested();
                 string target = GamePaths.ToFullPath(rel);
+                desired.Add(rel);
+                // Delta update: only write a pack override when its content changed.
+                if (File.Exists(target) && EntryMatchesFile(entry, target))
+                {
+                    overrideUnchanged++;
+                    continue;
+                }
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true);
-                desired.Add(rel);
                 overrideCount++;
             }
-            Log.Info("Extracted overrides: " + overrideCount + " files.");
+            Log.Info($"Extracted overrides: {overrideCount} files updated, {overrideUnchanged} already up to date.");
         }
 
         // 4. Delete stale files from the previous pack version.
@@ -549,6 +556,25 @@ public sealed class PackSyncer
         }
         Log.Info("Undo last repair: restored " + restored + " files.");
         return restored;
+    }
+
+    /// <summary>True when the zip entry and the file on disk have the same bytes (same length + SHA-256).</summary>
+    private static bool EntryMatchesFile(ZipArchiveEntry entry, string filePath)
+    {
+        try
+        {
+            if (entry.Length != new FileInfo(filePath).Length)
+                return false;
+            using Stream entryStream = entry.Open();
+            byte[] entryHash = SHA256.HashData(entryStream);
+            using FileStream fileStream = File.OpenRead(filePath);
+            byte[] fileHash = SHA256.HashData(fileStream);
+            return entryHash.AsSpan().SequenceEqual(fileHash);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool AllManagedFilesExist(IEnumerable<string> files)

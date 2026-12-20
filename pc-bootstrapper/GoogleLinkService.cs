@@ -2,64 +2,54 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace PvPPractice;
 
 /// <summary>
-/// Google OAuth 2.0 (Authorization Code + PKCE) for the "Link with Google" button.
-/// The browser returns to a loopback listener on http://127.0.0.1:&lt;port&gt;/callback.
+/// Web-relayed "Link with Google" for the launcher.
+/// The launcher opens https://pvp-practice.pages.dev/#launcher-link?port=..&amp;state=..&amp;ign=..
+/// in the browser. The website runs its normal Google sign-in, then redirects the browser to
+/// http://127.0.0.1:&lt;port&gt;/callback?state=..&amp;token=..&amp;email=..&amp;ign=.. (or error=..).
+/// The website's OAuth client only accepts pvp-practice.pages.dev, so the launcher never talks to
+/// accounts.google.com directly.
 /// </summary>
 public sealed class GoogleLinkService : IDisposable
 {
-    /// <summary>The website's Google OAuth client ID (same value as GOOGLE_CLIENT_ID on the site).</summary>
-    public const string DefaultClientId = "802215642585-b6pqij8t5j1b594ir5umqqr2gq47g1v4.apps.googleusercontent.com";
+    public const string PagesBase = "https://pvp-practice.pages.dev";
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
-    private string _verifier = "";
-    private string _redirect = "";
-    private string _clientId = "";
-    private string _clientSecret = "";
     private string _state = "";
     private string _accountId = "";
+    private string _ign = "";
 
     public string? AuthUrl { get; private set; }
     public string AccountId => _accountId;
 
-    /// <summary>Raised after the callback: (accountId, ok, message). Message is the email on success or an error.</summary>
-    public event Action<string, bool, string>? Completed;
+    /// <summary>Raised after the callback: (accountId, ok, message, email, websiteToken).</summary>
+    public event Action<string, bool, string, string, string>? Completed;
 
-    public string Begin(string accountId, string? clientId, string? clientSecret)
+    public string Begin(string accountId, string ign)
     {
         Cancel();
-        _clientId = string.IsNullOrWhiteSpace(clientId) ? DefaultClientId : clientId!.Trim();
-        _clientSecret = clientSecret?.Trim() ?? "";
         _accountId = accountId;
+        _ign = ign ?? "";
 
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _redirect = $"http://127.0.0.1:{port}/callback";
-        _verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
-        string challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(_verifier)));
         _state = Base64Url(RandomNumberGenerator.GetBytes(16));
 
-        AuthUrl = "https://accounts.google.com/o/oauth2/v2/auth?" +
-                  "client_id=" + Uri.EscapeDataString(_clientId) +
-                  "&redirect_uri=" + Uri.EscapeDataString(_redirect) +
-                  "&response_type=code" +
-                  "&scope=" + Uri.EscapeDataString("openid email profile") +
-                  "&code_challenge=" + challenge +
-                  "&code_challenge_method=S256" +
-                  "&state=" + _state +
-                  "&prompt=select_account";
+        AuthUrl = PagesBase + "/#launcher-link" +
+                  "?port=" + port +
+                  "&state=" + Uri.EscapeDataString(_state) +
+                  "&ign=" + Uri.EscapeDataString(_ign);
 
         _cts = new CancellationTokenSource();
         TcpListener listener = _listener;
         CancellationToken token = _cts.Token;
         _ = Task.Run(() => AcceptLoopAsync(listener, token));
-        Log.Info("Google link started. Loopback callback: " + _redirect);
+        Log.Info($"Google link started. Loopback 127.0.0.1:{port}, relay page: {AuthUrl}");
         return AuthUrl;
     }
 
@@ -108,31 +98,37 @@ public sealed class GoogleLinkService : IDisposable
                 if (string.IsNullOrEmpty(requestLine))
                     return;
 
-                // "GET /callback?code=...&state=... HTTP/1.1"
+                // "GET /callback?state=...&token=...&email=...&ign=... HTTP/1.1"
                 string[] parts = requestLine.Split(' ');
                 string target = parts.Length > 1 ? parts[1] : "/";
                 var uri = new Uri("http://127.0.0.1" + target);
                 Dictionary<string, string> query = ParseQuery(uri.Query);
                 query.TryGetValue("state", out string? state);
-                query.TryGetValue("code", out string? code);
+                query.TryGetValue("token", out string? token);
+                query.TryGetValue("email", out string? email);
+                query.TryGetValue("ign", out string? ign);
                 query.TryGetValue("error", out string? error);
 
-                string title = "PvP Practice - Google link";
-                string message = "You can close this window and return to the launcher.";
+                const string title = "PvP Practice - Google link";
 
                 if (!string.IsNullOrEmpty(error))
                 {
                     await WriteResponseAsync(stream, title, "Sign-in was cancelled or failed (" + WebUtility.HtmlEncode(error) + ").", ct);
-                    Complete(false, "Google sign-in failed: " + error);
+                    Complete(false, "Google sign-in failed: " + error, "", "");
                 }
-                else if (string.IsNullOrEmpty(code) || state != _state)
+                else if (state != _state || string.IsNullOrWhiteSpace(token))
                 {
                     await WriteResponseAsync(stream, title, "This sign-in link is not valid. Start the link again from the launcher.", ct);
+                    if (state == _state)
+                        Complete(false, "The website did not send a session. Try again.", "", "");
                 }
                 else
                 {
-                    await WriteResponseAsync(stream, title, message, ct);
-                    await ExchangeAsync(code, ct);
+                    await WriteResponseAsync(stream, title, "Google account linked. You can close this window and return to the launcher.", ct);
+                    string cleanEmail = string.IsNullOrWhiteSpace(email) ? "" : email!.Trim();
+                    string cleanIgn = string.IsNullOrWhiteSpace(ign) ? "" : ign!.Trim();
+                    Log.Info($"Google link callback OK. ign='{cleanIgn}', email='{cleanEmail}', tokenLength={token!.Length}");
+                    Complete(true, string.IsNullOrEmpty(cleanEmail) ? (string.IsNullOrEmpty(cleanIgn) ? "Google account" : cleanIgn) : cleanEmail, cleanEmail, token);
                 }
             }
             catch (Exception ex)
@@ -142,83 +138,11 @@ public sealed class GoogleLinkService : IDisposable
         }
     }
 
-    private async Task ExchangeAsync(string code, CancellationToken ct)
-    {
-        try
-        {
-            var form = new Dictionary<string, string>
-            {
-                ["code"] = code,
-                ["client_id"] = _clientId,
-                ["redirect_uri"] = _redirect,
-                ["grant_type"] = "authorization_code",
-                ["code_verifier"] = _verifier,
-            };
-            if (!string.IsNullOrEmpty(_clientSecret))
-                form["client_secret"] = _clientSecret;
-
-            using var cts = Net.WithTimeout(TimeSpan.FromSeconds(30), ct);
-            using HttpResponseMessage response = await Net.Client.PostAsync(
-                "https://oauth2.googleapis.com/token", new FormUrlEncodedContent(form), cts.Token);
-            string body = await response.Content.ReadAsStringAsync(cts.Token);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                string detail = "HTTP " + (int)response.StatusCode;
-                try
-                {
-                    using JsonDocument err = JsonDocument.Parse(body);
-                    if (err.RootElement.TryGetProperty("error_description", out JsonElement d))
-                        detail = d.GetString() ?? detail;
-                    else if (err.RootElement.TryGetProperty("error", out JsonElement e))
-                        detail = e.GetString() ?? detail;
-                }
-                catch { }
-                Log.Warn("Google token exchange failed: " + detail);
-                Complete(false, "Google sign-in could not finish: " + detail);
-                return;
-            }
-
-            string email = "";
-            using (JsonDocument doc = JsonDocument.Parse(body))
-            {
-                if (doc.RootElement.TryGetProperty("id_token", out JsonElement idToken))
-                    email = ReadEmailFromIdToken(idToken.GetString());
-            }
-            Complete(true, string.IsNullOrWhiteSpace(email) ? "Google account" : email);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Google token exchange error: " + ex.Message);
-            Complete(false, "Google sign-in could not finish: " + ex.Message);
-        }
-    }
-
-    private void Complete(bool ok, string message)
+    private void Complete(bool ok, string message, string email, string token)
     {
         string accountId = _accountId;
         Cancel();
-        Completed?.Invoke(accountId, ok, message);
-    }
-
-    private static string ReadEmailFromIdToken(string? jwt)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(jwt))
-                return "";
-            string[] parts = jwt.Split('.');
-            if (parts.Length < 2)
-                return "";
-            string payload = parts[1].Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-            using JsonDocument doc = JsonDocument.Parse(Convert.FromBase64String(payload));
-            return doc.RootElement.TryGetProperty("email", out JsonElement email) ? email.GetString() ?? "" : "";
-        }
-        catch
-        {
-            return "";
-        }
+        Completed?.Invoke(accountId, ok, message, email, token);
     }
 
     private static Dictionary<string, string> ParseQuery(string query)

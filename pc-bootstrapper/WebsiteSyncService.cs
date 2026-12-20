@@ -34,6 +34,30 @@ public sealed class PlayerStanding
     public int PointsToNext { get; set; }
 }
 
+public sealed class FriendEntry
+{
+    public string Name { get; set; } = "";
+    public string Uuid { get; set; } = "";
+    public int Points { get; set; }
+    public string Tier { get; set; } = "";
+    public int Streak { get; set; }
+}
+
+public sealed class FriendRequestEntry
+{
+    public string Name { get; set; } = "";
+    public int Points { get; set; }
+    public string Tier { get; set; } = "";
+}
+
+public sealed class FriendsData
+{
+    public string Status { get; set; } = "offline";
+    public string Message { get; set; } = "";
+    public List<FriendEntry> Friends { get; set; } = new();
+    public List<FriendRequestEntry> Requests { get; set; } = new();
+}
+
 /// <summary>
 /// Reads the Cloudflare-cached leaderboard JSON. Data is cached in memory for 5 minutes;
 /// switching between Leaderboard, My Profile and Friends uses the cache with no new requests.
@@ -47,6 +71,7 @@ public sealed class WebsiteSyncService
     private readonly object _lock = new();
     private readonly Dictionary<string, (DateTime At, LeaderboardData Data)> _boards = new();
     private readonly Dictionary<string, (DateTime At, PlayerStanding? Data)> _players = new();
+    private readonly Dictionary<string, (DateTime At, FriendsData Data)> _friends = new();
 
     public async Task<LeaderboardData> GetLeaderboardAsync(string filter, CancellationToken ct)
     {
@@ -191,6 +216,106 @@ public sealed class WebsiteSyncService
             _players[key] = (DateTime.UtcNow, standing);
         }
         return standing;
+    }
+
+    /// <summary>
+    /// Friends and incoming requests from the website social hub (GET /api/social/hub) with the
+    /// website session token (Bearer). Cached in memory for 5 minutes per token.
+    /// </summary>
+    public async Task<FriendsData> GetFriendsAsync(string websiteToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(websiteToken))
+            return new FriendsData { Status = "not_linked", Message = "Link with Google to sync Friends from pvp-practice.pages.dev." };
+        lock (_lock)
+        {
+            if (_friends.TryGetValue(websiteToken, out var hit) && DateTime.UtcNow - hit.At < CacheTime)
+                return hit.Data;
+        }
+
+        FriendsData? fresh = await FetchFriendsAsync(websiteToken, ct);
+        if (fresh != null)
+        {
+            lock (_lock) { _friends[websiteToken] = (DateTime.UtcNow, fresh); }
+            return fresh;
+        }
+        lock (_lock)
+        {
+            if (_friends.TryGetValue(websiteToken, out var stale))
+                return stale.Data;
+        }
+        return new FriendsData { Status = "offline", Message = "The website could not be reached right now. Friends will load again when it is online." };
+    }
+
+    private async Task<FriendsData?> FetchFriendsAsync(string websiteToken, CancellationToken ct)
+    {
+        string url = ApiBase + "/api/social/hub";
+        try
+        {
+            using var cts = Net.WithTimeout(TimeSpan.FromSeconds(15), ct);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + websiteToken);
+            request.Headers.TryAddWithoutValidation("Origin", PagesBase);
+            request.Headers.TryAddWithoutValidation("Referer", PagesBase + "/");
+            using HttpResponseMessage response = await Net.Client.SendAsync(request, cts.Token);
+            string body = await response.Content.ReadAsStringAsync(cts.Token);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                Log.Warn("Friends hub: website session token was rejected (401).");
+                return new FriendsData { Status = "unauthorized", Message = "The website session has expired. Click Unlink, then Link with Google again to reload Friends." };
+            }
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden && body.Contains("link_required", StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Info("Friends hub: the website account has no linked Minecraft IGN yet (403 link_required).");
+                return new FriendsData
+                {
+                    Status = "link_required",
+                    Message = "This Google account has no linked Minecraft IGN on the website yet. Open pvp-practice.pages.dev once, sign in and type the 6-letter code from the game. Then Friends loads here.",
+                };
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                Log.Warn($"Friends hub returned HTTP {(int)response.StatusCode}: {url}");
+                return new FriendsData { Status = "error", Message = "Friends could not be loaded (HTTP " + (int)response.StatusCode + ")." };
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(body);
+            JsonElement root = doc.RootElement;
+            var data = new FriendsData { Status = "ok" };
+            if (root.TryGetProperty("friends", out JsonElement friends) && friends.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement f in friends.EnumerateArray())
+                {
+                    data.Friends.Add(new FriendEntry
+                    {
+                        Name = GetString(f, "playerName"),
+                        Uuid = GetString(f, "playerUuid"),
+                        Points = GetInt(f, "overallPoints"),
+                        Tier = GetString(f, "overallRankName"),
+                        Streak = GetInt(f, "currentStreak"),
+                    });
+                }
+            }
+            if (root.TryGetProperty("incoming", out JsonElement incoming) && incoming.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement r in incoming.EnumerateArray())
+                {
+                    data.Requests.Add(new FriendRequestEntry
+                    {
+                        Name = GetString(r, "playerName"),
+                        Points = GetInt(r, "overallPoints"),
+                        Tier = GetString(r, "overallRankName"),
+                    });
+                }
+            }
+            Log.Info($"Friends hub loaded: {data.Friends.Count} friends, {data.Requests.Count} requests from {url}");
+            return data;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.Warn($"Friends hub fetch failed ({url}): {ex.Message}");
+            return null;
+        }
     }
 
     private static string GetString(JsonElement e, string name) =>

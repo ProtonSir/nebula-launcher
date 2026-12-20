@@ -26,6 +26,10 @@ public sealed class Account
     [JsonPropertyName("google_email")]
     public string GoogleEmail { get; set; } = "";
 
+    /// <summary>Website session token (pw1...) from the web-relayed Google link. Used for the Friends hub API.</summary>
+    [JsonPropertyName("website_token")]
+    public string WebsiteToken { get; set; } = "";
+
     /// <summary>Preset name (crimson, obsidian, ...) or "custom" when a .png is stored.</summary>
     [JsonPropertyName("skin")]
     public string Skin { get; set; } = "crimson";
@@ -83,6 +87,7 @@ public sealed class AccountManager
                         a.Type = a.Type == "microsoft" ? "microsoft" : "local";
                         a.Uuid ??= "";
                         a.GoogleEmail ??= "";
+                        a.WebsiteToken ??= "";
                         a.Skin ??= "crimson";
                         a.SkinPath ??= "";
                         a.Cape ??= "obsidian";
@@ -220,11 +225,12 @@ public sealed class AccountManager
         Log.Info("Account removed: " + account.Name);
     }
 
-    public void MarkGoogleLinked(string id, string email)
+    public void MarkGoogleLinked(string id, string email, string websiteToken)
     {
         Account? account = Find(id) ?? throw new InvalidOperationException("Account not found.");
         account.GoogleLinked = true;
         account.GoogleEmail = email ?? "";
+        account.WebsiteToken = websiteToken ?? "";
         Save();
         Log.Info("Account linked with Google: " + account.Name + " (" + account.GoogleEmail + ")");
     }
@@ -234,6 +240,7 @@ public sealed class AccountManager
         Account? account = Find(id) ?? throw new InvalidOperationException("Account not found.");
         account.GoogleLinked = false;
         account.GoogleEmail = "";
+        account.WebsiteToken = "";
         Save();
     }
 

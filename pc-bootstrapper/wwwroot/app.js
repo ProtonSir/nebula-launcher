@@ -12,7 +12,7 @@
     running: false,
     installing: false,
     phase: 'idle',
-    packVersion: '7.5.4',
+    packVersion: '7.5.8',
     mcVersion: '1.21.11',
     fabricVersion: '0.20.1',
     gameDir: '',
@@ -33,6 +33,9 @@
     friendsTab: 'list',
     friends: [],
     friendRequests: [],
+    friendsMessage: '',
+    friendsLoadedFor: ''
+    ,
     onlyInstalledMods: false,
     modCategory: 'all',
     modQuery: '',
@@ -124,22 +127,121 @@
   var snapshotCache = {};
   var snapshotPending = {};
 
+  function shadeHex(hex, f) {
+    var h = String(hex || '#888888').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    function c(v) { return Math.max(0, Math.min(255, Math.round(f >= 1 ? v + (255 - v) * (f - 1) : v * f))); }
+    return 'rgb(' + c(r) + ',' + c(g) + ',' + c(b) + ')';
+  }
+
+  // Shaded Minecraft 1.8+ (64x64) preset skin. The canvas starts transparent and only the
+  // valid base UV faces are painted, so the 2nd overlay layer (hat, jacket, sleeves, pants)
+  // stays empty and the skinview3d model keeps its real 3D shape.
   function makePresetSkinUrl(preset, hair) {
     var key = preset.id + '|' + (hair || '');
     if (presetSkinUrls[key]) return presetSkinUrls[key];
     var c = document.createElement('canvas');
     c.width = 64; c.height = 64;
     var g = c.getContext('2d');
-    g.fillStyle = preset.torso; g.fillRect(0, 0, 64, 64);                 // body + arms
-    g.fillStyle = '#141824'; g.fillRect(0, 16, 16, 16); g.fillRect(16, 48, 16, 16); // legs
-    g.fillStyle = '#c6907a'; g.fillRect(0, 0, 32, 16);                    // head
-    g.fillStyle = hair || '#4b3222';                                      // hair
-    g.fillRect(8, 0, 8, 8); g.fillRect(0, 8, 8, 8); g.fillRect(16, 8, 8, 8); g.fillRect(24, 8, 8, 8); g.fillRect(8, 8, 8, 2);
-    g.fillStyle = '#ffffff'; g.fillRect(9, 11, 2, 1); g.fillRect(13, 11, 2, 1); // eyes
+    g.clearRect(0, 0, 64, 64);
+    var torso = preset.torso, accent = preset.accent, hairColor = hair || '#4a3222';
+    var skin = '#c9906f', skinLight = shadeHex(skin, 1.14), skinDark = shadeHex(skin, 0.84), skinDeep = shadeHex(skin, 0.72);
+    var pants = '#1b2233', pantsDark = shadeHex(pants, 0.78), shoe = '#0b0f18';
+
+    // ----- HEAD base (0,0..32,16): top 8,0 | bottom 16,0 | right 0,8 | front 8,8 | left 16,8 | back 24,8 (8x8 each)
+    g.fillStyle = skin; g.fillRect(8, 0, 8, 8); g.fillRect(16, 0, 8, 8); g.fillRect(0, 8, 32, 8);
+    // top: hair with a lighter crown
+    g.fillStyle = hairColor; g.fillRect(8, 0, 8, 8);
+    g.fillStyle = shadeHex(hairColor, 1.25); g.fillRect(10, 1, 4, 3);
+    g.fillStyle = shadeHex(hairColor, 0.8); g.fillRect(8, 6, 8, 2);
+    // right (0,8) and left (16,8): hair on top rows, shaded skin below
+    g.fillStyle = hairColor; g.fillRect(0, 8, 8, 3); g.fillRect(16, 8, 8, 3);
+    g.fillStyle = shadeHex(hairColor, 0.82); g.fillRect(0, 10, 8, 1); g.fillRect(16, 10, 8, 1);
+    g.fillStyle = skinDark; g.fillRect(0, 11, 8, 5); g.fillRect(16, 11, 8, 5);
+    g.fillStyle = skin; g.fillRect(2, 12, 4, 3); g.fillRect(18, 12, 4, 3);
+    // back (24,8): full hair with shading
+    g.fillStyle = hairColor; g.fillRect(24, 8, 8, 8);
+    g.fillStyle = shadeHex(hairColor, 0.82); g.fillRect(24, 13, 8, 3);
+    // front face (8,8): fringe, eyes, nose, mouth
+    g.fillStyle = skin; g.fillRect(8, 8, 8, 8);
+    g.fillStyle = hairColor; g.fillRect(8, 8, 8, 2); g.fillRect(8, 10, 1, 1); g.fillRect(15, 10, 1, 1);
+    g.fillStyle = skinLight; g.fillRect(9, 10, 6, 1);
+    g.fillStyle = '#ffffff'; g.fillRect(9, 11, 2, 1); g.fillRect(13, 11, 2, 1);
     g.fillStyle = '#2563eb'; g.fillRect(10, 11, 1, 1); g.fillRect(14, 11, 1, 1);
-    g.fillStyle = preset.accent; g.fillRect(20, 22, 8, 4);               // chest accent
-    g.fillRect(0, 28, 16, 2); g.fillRect(16, 60, 16, 2);                  // shoes
-    g.fillStyle = '#0f121b'; g.fillRect(44, 30, 4, 2); g.fillRect(52, 30, 4, 2); g.fillRect(36, 62, 4, 2); g.fillRect(44, 62, 4, 2);
+    g.fillStyle = skinDeep; g.fillRect(11, 12, 2, 1); g.fillRect(10, 13, 4, 1);
+    g.fillStyle = skinDark; g.fillRect(8, 15, 8, 1); g.fillRect(8, 14, 1, 1); g.fillRect(15, 14, 1, 1);
+
+    // ----- BODY base (16,16..40,32): top 20,16 | bottom 28,16 | right 16,20 | front 20,20 | left 28,20 | back 32,20
+    g.fillStyle = torso; g.fillRect(16, 16, 24, 16);
+    g.fillStyle = shadeHex(torso, 1.2); g.fillRect(20, 16, 8, 4);   // shoulders (top)
+    g.fillStyle = shadeHex(torso, 0.6); g.fillRect(28, 16, 8, 4);   // bottom
+    g.fillStyle = shadeHex(torso, 0.78); g.fillRect(16, 20, 4, 12); // right side
+    g.fillStyle = shadeHex(torso, 0.88); g.fillRect(28, 20, 4, 12); // left side
+    g.fillStyle = shadeHex(torso, 0.72); g.fillRect(32, 20, 8, 12); // back
+    g.fillStyle = shadeHex(torso, 0.62); g.fillRect(34, 21, 4, 4);  // hood on the back
+    g.fillStyle = torso; g.fillRect(20, 20, 8, 12);                  // front
+    g.fillStyle = shadeHex(torso, 1.28); g.fillRect(20, 20, 8, 2);  // collar highlight
+    g.fillStyle = shadeHex(torso, 0.66); g.fillRect(21, 22, 2, 1); g.fillRect(25, 22, 2, 1); // collar folds
+    g.fillStyle = accent; g.fillRect(23, 21, 2, 11);                 // zipper
+    g.fillStyle = shadeHex(accent, 1.35); g.fillRect(23, 23, 2, 1); g.fillRect(23, 27, 2, 1); // zipper teeth
+    g.fillStyle = accent; g.fillRect(26, 23, 2, 2);                  // chest emblem
+    g.fillStyle = shadeHex(torso, 0.7); g.fillRect(21, 28, 6, 3);   // kangaroo pocket
+    g.fillStyle = shadeHex(torso, 0.6); g.fillRect(21, 29, 6, 1);
+    g.fillStyle = shadeHex(torso, 1.3); g.fillRect(20, 31, 8, 1);   // hem
+
+    // ----- RIGHT ARM base (40,16..56,32): top 44,16 | bottom 48,16 | right 40,20 | front 44,20 | left 48,20 | back 52,20 (4x12)
+    g.fillStyle = torso; g.fillRect(40, 16, 16, 16);
+    g.fillStyle = shadeHex(torso, 1.2); g.fillRect(44, 16, 4, 4);
+    g.fillStyle = shadeHex(torso, 0.6); g.fillRect(48, 16, 4, 4);
+    g.fillStyle = shadeHex(torso, 0.76); g.fillRect(40, 20, 4, 12);
+    g.fillStyle = torso; g.fillRect(44, 20, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.72); g.fillRect(48, 20, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.84); g.fillRect(52, 20, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.62); g.fillRect(40, 28, 16, 1);  // cuff shadow
+    g.fillStyle = skinDark; g.fillRect(40, 29, 4, 3);
+    g.fillStyle = skin; g.fillRect(44, 29, 4, 3);
+    g.fillStyle = skinDark; g.fillRect(48, 29, 4, 3); g.fillRect(52, 29, 4, 3);
+    g.fillStyle = skinLight; g.fillRect(44, 29, 4, 1);
+    g.fillStyle = skinDeep; g.fillRect(45, 31, 1, 1); g.fillRect(47, 31, 1, 1);
+
+    // ----- LEFT ARM base (32,48..48,64): top 36,48 | bottom 40,48 | right 32,52 | front 36,52 | left 40,52 | back 44,52
+    g.fillStyle = torso; g.fillRect(32, 48, 16, 16);
+    g.fillStyle = shadeHex(torso, 1.2); g.fillRect(36, 48, 4, 4);
+    g.fillStyle = shadeHex(torso, 0.6); g.fillRect(40, 48, 4, 4);
+    g.fillStyle = shadeHex(torso, 0.84); g.fillRect(32, 52, 4, 12);
+    g.fillStyle = torso; g.fillRect(36, 52, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.72); g.fillRect(40, 52, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.76); g.fillRect(44, 52, 4, 12);
+    g.fillStyle = shadeHex(torso, 0.62); g.fillRect(32, 60, 16, 1);
+    g.fillStyle = skinDark; g.fillRect(32, 61, 4, 3); g.fillRect(40, 61, 4, 3); g.fillRect(44, 61, 4, 3);
+    g.fillStyle = skin; g.fillRect(36, 61, 4, 3);
+    g.fillStyle = skinLight; g.fillRect(36, 61, 4, 1);
+    g.fillStyle = skinDeep; g.fillRect(37, 63, 1, 1); g.fillRect(39, 63, 1, 1);
+
+    // ----- RIGHT LEG base (0,16..16,32): top 4,16 | bottom 8,16 | right 0,20 | front 4,20 | left 8,20 | back 12,20
+    g.fillStyle = pants; g.fillRect(0, 16, 16, 16);
+    g.fillStyle = shadeHex(pants, 1.15); g.fillRect(4, 16, 4, 4);
+    g.fillStyle = shadeHex(pants, 0.6); g.fillRect(8, 16, 4, 4);
+    g.fillStyle = pantsDark; g.fillRect(0, 20, 4, 12);
+    g.fillStyle = pants; g.fillRect(4, 20, 4, 12);
+    g.fillStyle = pantsDark; g.fillRect(8, 20, 4, 12);
+    g.fillStyle = shadeHex(pants, 0.86); g.fillRect(12, 20, 4, 12);
+    g.fillStyle = shadeHex(pants, 1.2); g.fillRect(4, 20, 4, 1);
+    g.fillStyle = shoe; g.fillRect(0, 29, 16, 3);
+    g.fillStyle = shadeHex(shoe, 1.5); g.fillRect(4, 30, 4, 1);
+
+    // ----- LEFT LEG base (16,48..32,64): top 20,48 | bottom 24,48 | right 16,52 | front 20,52 | left 24,52 | back 28,52
+    g.fillStyle = pants; g.fillRect(16, 48, 16, 16);
+    g.fillStyle = shadeHex(pants, 1.15); g.fillRect(20, 48, 4, 4);
+    g.fillStyle = shadeHex(pants, 0.6); g.fillRect(24, 48, 4, 4);
+    g.fillStyle = shadeHex(pants, 0.86); g.fillRect(16, 52, 4, 12);
+    g.fillStyle = pants; g.fillRect(20, 52, 4, 12);
+    g.fillStyle = pantsDark; g.fillRect(24, 52, 4, 12); g.fillRect(28, 52, 4, 12);
+    g.fillStyle = shadeHex(pants, 1.2); g.fillRect(20, 52, 4, 1);
+    g.fillStyle = shoe; g.fillRect(16, 61, 16, 3);
+    g.fillStyle = shadeHex(shoe, 1.5); g.fillRect(20, 62, 4, 1);
+
     presetSkinUrls[key] = c.toDataURL('image/png');
     return presetSkinUrls[key];
   }
@@ -156,9 +258,43 @@
     return presetCapeUrls[cape.id];
   }
 
+  // Default-skin accounts: try their real Minecraft skin from Minotar. When the network or the
+  // image is not available, the shaded preset skin stays on screen.
+  var realSkinUrls = {};
+  var realSkinState = {};
+  function probeRealSkin(name) {
+    var key = String(name || '').toLowerCase();
+    if (!key || /[^a-z0-9_]/.test(key)) return;
+    if (realSkinUrls[key] || realSkinState[key]) return;
+    realSkinState[key] = 'pending';
+    fetch('https://minotar.net/skin/' + encodeURIComponent(name), { mode: 'cors', cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+      .then(function (blob) {
+        if (!blob || blob.size < 64) throw new Error('empty skin');
+        return new Promise(function (resolve, reject) {
+          var fr = new FileReader();
+          fr.onload = function () { resolve(String(fr.result)); };
+          fr.onerror = function () { reject(new Error('read failed')); };
+          fr.readAsDataURL(blob);
+        });
+      })
+      .then(function (dataUrl) {
+        realSkinUrls[key] = dataUrl;
+        realSkinState[key] = 'ok';
+        renderCharacterCarousel();
+        if (state.activeTab === 'looks') renderLooks();
+      })
+      .catch(function () { realSkinState[key] = 'failed'; });
+  }
+
   function skinUrlFor(account, skinId) {
     var id = skinId || (account ? account.skin : 'crimson') || 'crimson';
     if (id === 'custom') return account && account.skinUrl ? account.skinUrl : makePresetSkinUrl(skinPresets[0], '');
+    if (id === 'crimson' && account && account.name) {
+      var key = String(account.name).toLowerCase();
+      if (realSkinUrls[key]) return realSkinUrls[key];
+      probeRealSkin(account.name);
+    }
     var preset = null;
     for (var i = 0; i < skinPresets.length; i++) if (skinPresets[i].id === id) preset = skinPresets[i];
     return makePresetSkinUrl(preset || skinPresets[0], '');
@@ -207,6 +343,11 @@
         zoom: 0.9,
         fov: 45
       });
+      // Brighter, cleaner lighting for the live hero model (defaults: global 3.0, camera 0.6).
+      try {
+        if (heroViewer.globalLight) heroViewer.globalLight.intensity = 3.2;
+        if (heroViewer.cameraLight) heroViewer.cameraLight.intensity = 0.85;
+      } catch (e) { }
       heroViewer.autoRotate = false;
       heroViewer.controls.enableRotate = true;
       heroViewer.controls.enableZoom = false;
@@ -240,6 +381,10 @@
           canvas: canvas, width: 220, height: 300, background: null,
           renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.92
         });
+        try {
+          if (v.globalLight) v.globalLight.intensity = 3.2;
+          if (v.cameraLight) v.cameraLight.intensity = 0.85;
+        } catch (e0) { }
         Promise.resolve(v.loadSkin(skinUrl, { model: 'auto-detect' }))
           .then(function () { return capeUrl ? v.loadCape(capeUrl) : v.loadCape(null); })
           .catch(function () { })
@@ -400,8 +545,13 @@
         node.dataset.accId = acc.id;
         node.addEventListener('click', function (e) {
           e.stopPropagation();
-          if (acc.active) { switchTab('looks'); }
-          else { send('switchAccount', { id: acc.id }).catch(function (err) { showToast(err.message, true); }); }
+          // The "Skins & Capes" pill is the only way from the character to the Looks tab.
+          if (e.target && e.target.closest && e.target.closest('.skins-pill')) { switchTab('looks'); return; }
+          // Read the LIVE active account. The list re-renders when the active account changes.
+          var live = getActiveAccount();
+          var accId = node.dataset.accId || '';
+          if (live && live.id === accId) return; // Center character: click/drag only rotates the 3D model.
+          send('switchAccount', { id: accId }).catch(function (err) { showToast(err.message, true); });
         });
         stage.appendChild(node);
         carouselNodes[acc.id] = node;
@@ -426,8 +576,8 @@
       node.style.pointerEvents = pe;
 
       var pillHtml = isCenter
-        ? '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 hover:bg-[#e5394f] border border-[#e5394f]/65 text-[10px] font-semibold text-white shadow-lg backdrop-blur-sm flex items-center gap-1 transition-colors"><span>&#10024; Skins &amp; Capes</span></span>'
-        : '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 border border-[#222c41] text-[10px] font-semibold text-white shadow-lg flex items-center gap-1"><span class="text-[#e5394f]">&#8646;</span> Switch</span>';
+        ? '<span class="skins-pill char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 hover:bg-[#e5394f] border border-[#e5394f]/65 text-[10px] font-semibold text-white shadow-lg backdrop-blur-sm flex items-center gap-1 transition-colors" style="pointer-events:auto;cursor:pointer"><span>&#10024; Skins &amp; Capes</span></span>'
+        : '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 border border-[#222c41] text-[10px] font-semibold text-white shadow-lg flex items-center gap-1" style="pointer-events:none"><span class="text-[#e5394f]">&#8646;</span> Switch</span>';
 
       var renderKey = (isCenter ? 'c|' : 's|') + skinUrl + '|' + (capeUrl || 'none') + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0');
       if (node.dataset.renderKey === renderKey) return;
@@ -480,24 +630,22 @@
       installBtn.classList.remove('hidden');
       playGroup.classList.add('hidden');
       runningBox.classList.add('hidden');
-      lockExplore.classList.remove('hidden');
-      lockLooks.classList.remove('hidden');
       if (!state.running) { /* keep idle */ }
     } else if (state.running) {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#2fc96b] animate-pulse"></span> Game Running';
       installBtn.classList.add('hidden');
       playGroup.classList.add('hidden');
       runningBox.classList.remove('hidden');
-      lockExplore.classList.add('hidden');
-      lockLooks.classList.add('hidden');
     } else {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#2fc96b]"></span> Ready (v' + esc(state.packVersion) + ')';
       installBtn.classList.add('hidden');
       playGroup.classList.remove('hidden');
       runningBox.classList.add('hidden');
-      lockExplore.classList.remove('hidden');
-      lockLooks.classList.remove('hidden');
     }
+
+    // Tab locks: Mods needs the modpack. Looks (Skins & Capes) only needs 1 account, even before install.
+    lockExplore.classList.toggle('hidden', state.installed);
+    if (lockLooks) lockLooks.classList.toggle('hidden', state.accounts.length > 0);
 
     // Play button: locked until at least 1 Minecraft account exists (Google is NOT required).
     var playBtn = $('playGameBtn');
@@ -749,15 +897,44 @@
 
     if (state.friendsTab === 'list') {
       box.innerHTML = state.friends.length ? state.friends.map(function (f) {
-        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(f.name) + '</div></div>';
-      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">No friends synced yet.<br>Link with Google to sync Friends &amp; Rivals from pvp-practice.pages.dev.</div>';
+        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(f.name) + '</div>' +
+          '<div class="text-[11px] text-[#8f9bb3]">' + fmtNum(f.points) + ' pts' + (f.tier ? ' &bull; ' + esc(f.tier) : '') + '</div></div>';
+      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">' + (state.friendsMessage ? esc(state.friendsMessage) : 'No friends synced yet.<br>Link with Google to sync Friends &amp; Rivals from pvp-practice.pages.dev.') + '</div>';
     } else if (state.friendsTab === 'requests') {
       box.innerHTML = state.friendRequests.length ? state.friendRequests.map(function (r) {
-        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41]"><div class="text-xs font-bold text-white">' + esc(r.name) + '</div></div>';
-      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">No pending friend requests.</div>';
+        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(r.name) + '</div>' +
+          '<div class="text-[11px] text-[#8f9bb3]">' + fmtNum(r.points) + ' pts</div></div>';
+      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">' + (state.friendsMessage && state.friends.length === 0 && !state.friendRequests.length ? esc(state.friendsMessage) : 'No pending friend requests.') + '</div>';
     } else {
-      box.innerHTML = '<div class="text-center py-8 text-xs text-[#8f9bb3]">No rank races yet.</div>';
+      box.innerHTML = '<div class="text-center py-8 text-xs text-[#8f9bb3]">Open pvp-practice.pages.dev to start a rank race with a friend.</div>';
     }
+  }
+
+  // Friends come from the website hub API with the linked website session token (cached 5 min in C#).
+  function refreshFriends(force) {
+    var acc = getActiveAccount();
+    if (!acc || !acc.googleLinked) {
+      state.friendsLoadedFor = '';
+      state.friends = [];
+      state.friendRequests = [];
+      state.friendsMessage = '';
+      renderFriends();
+      return;
+    }
+    if (!force && state.friendsLoadedFor === acc.id) return;
+    state.friendsLoadedFor = acc.id;
+    send('getFriends').then(function (res) {
+      var live = getActiveAccount();
+      if (!live || live.id !== acc.id) return;
+      state.friends = Array.isArray(res && res.friends) ? res.friends : [];
+      state.friendRequests = Array.isArray(res && res.requests) ? res.requests : [];
+      state.friendsMessage = (res && res.message) || '';
+      renderFriends();
+    }).catch(function (err) {
+      state.friendsLoadedFor = '';
+      state.friendsMessage = err.message;
+      renderFriends();
+    });
   }
 
   // ------------------------------------------------------------------ mods
@@ -940,8 +1117,12 @@
   // ------------------------------------------------------------------ tabs and tour
 
   function switchTab(tabName, fromTour) {
-    if ((tabName === 'explore' || tabName === 'looks') && !state.installed) {
-      showToast('Install the modpack first to unlock Mods & Looks.');
+    if (tabName === 'explore' && !state.installed) {
+      showToast('Install the modpack first to unlock Mods.');
+      return;
+    }
+    if (tabName === 'looks' && state.accounts.length === 0) {
+      showToast('Add a Minecraft account first to unlock Looks (Skins & Capes).');
       return;
     }
     state.activeTab = tabName;
@@ -1171,6 +1352,8 @@
       state.activeKey = key;
       state.lbCache = {};
       state.lbPending = {};
+      state.friendsLoadedFor = '';
+      state.friendsMessage = '';
       if (state.activeTab === 'play' || state.ready) refreshLeaderboard(state.lbFilter);
     }
     state.activeKey = key;
@@ -1179,6 +1362,7 @@
     if (!state.running && state.phase !== 'stopped' && state.phase !== 'launching') updateTimerDom();
     renderHomeState();
     renderFriends();
+    refreshFriends(false);
     if (state.activeTab === 'accounts') renderAccounts();
     if (state.activeTab === 'explore') renderModrinth();
     if (state.activeTab === 'looks') renderLooks();
@@ -1260,7 +1444,10 @@
           showToast('Linked with Google' + (data.email ? ' (' + data.email + ')' : '') + '!');
           state.lbCache = {};
           state.lbPending = {};
+          state.friendsLoadedFor = '';
+          state.friendsMessage = '';
           refreshLeaderboard(state.lbFilter);
+          refreshFriends(true);
           advanceTourIfAt(3);
         } else {
           showToast(data.error || 'Google sign-in failed.', true);
@@ -1354,7 +1541,7 @@
 
     // Right panel tabs + toggles
     bind('rightTabBoard', 'click', function () { if (state.rightTab === 'primary') return; state.rightTab = 'primary'; renderRightPanel(); });
-    bind('rightTabFriends', 'click', function () { if (state.rightTab === 'friends') return; state.rightTab = 'friends'; renderRightPanel(); });
+    bind('rightTabFriends', 'click', function () { if (state.rightTab === 'friends') return; state.rightTab = 'friends'; refreshFriends(false); renderRightPanel(); });
     bind('profileBoardToggleBtn', 'click', function () {
       var acc = getActiveAccount();
       if (!acc) { showToast('Add a Minecraft account first!', true); switchTab('accounts'); return; }
@@ -1770,7 +1957,15 @@
         runningPhaseLabel: $('runningPhaseLabel').textContent,
         packVersion: state.packVersion,
         toast: $('toastMsg').textContent,
-        theme: state.settings.selectedBg
+        theme: state.settings.selectedBg,
+        accountIds: state.accounts.map(function (a) { return a.id; }),
+        centerAccId: (function () { var el = document.querySelector('.carousel-item.is-center'); return el ? (el.dataset.accId || '') : ''; })(),
+        sideAccIds: Array.prototype.map.call(document.querySelectorAll('.carousel-item.is-side'), function (el) { return el.dataset.accId; }),
+        looksUnlocked: state.accounts.length > 0,
+        modsUnlocked: !!state.installed,
+        friendsCount: state.friends.length,
+        friendRequestCount: state.friendRequests.length,
+        friendsMessage: state.friendsMessage || ''
       };
     },
     click: function (id) {
