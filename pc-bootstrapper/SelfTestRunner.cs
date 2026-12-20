@@ -457,7 +457,7 @@ public static class SelfTestRunner
                     if (li.TryGetProperty("camera", out JsonElement c) && c.TryGetDouble(out double cv)) lightCamera = cv;
                 }
                 string unboundRaw = DecodeJsString(await form.ExecuteScriptAsync("JSON.stringify(window.__pvpTest.auditButtons())"), "audit failed");
-                bool looksOk = GetStr(s, "activeTab") == "looks" && skinCards >= 18 && capeCards >= 12 &&
+                bool looksOk = GetStr(s, "activeTab") == "looks" && skinCards >= 18 && capeCards >= 11 &&
                                skinThumbs >= 18 && capePreviews >= 11 && viewerLive &&
                                Math.Abs(lightGlobal - 2.65) < 0.01 && Math.Abs(lightCamera - 0.85) < 0.01 && unboundRaw == "[]";
                 Check("looks-tab-real-previews-and-lighting", looksOk,

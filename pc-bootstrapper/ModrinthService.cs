@@ -218,6 +218,48 @@ public sealed class ModrinthService
         return details;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _iconCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public string GetCachedIcon(string? projectId) =>
+        !string.IsNullOrWhiteSpace(projectId) && _iconCache.TryGetValue(projectId, out string? url) ? url : "";
+
+    /// <summary>
+    /// Batch-fetches Modrinth icon_url values for installed project IDs in a single API call
+    /// and caches them for the session so Installed mods show real logos just like Browse.
+    /// </summary>
+    public async Task FetchIconsBatchAsync(IEnumerable<string> projectIds, CancellationToken ct)
+    {
+        List<string> missing = projectIds
+            .Where(id => !string.IsNullOrWhiteSpace(id) && !_iconCache.ContainsKey(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(60)
+            .ToList();
+        if (missing.Count == 0) return;
+        try
+        {
+            string idsJson = JsonSerializer.Serialize(missing);
+            string url = ApiBase + "/projects?ids=" + Uri.EscapeDataString(idsJson);
+            using var cts = Net.WithTimeout(TimeSpan.FromSeconds(12), ct);
+            using HttpResponseMessage response = await _http.GetAsync(url, cts.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return;
+            string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            using JsonDocument doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+            foreach (JsonElement item in doc.RootElement.EnumerateArray())
+            {
+                string id = GetString(item, "id");
+                string icon = GetString(item, "icon_url");
+                if (!string.IsNullOrWhiteSpace(id))
+                    _iconCache[id] = icon;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Modrinth batch icon lookup failed: " + ex.Message);
+        }
+    }
+
     /// <summary>Installs the newest compatible file for a Modrinth project into the game folder.</summary>
     public async Task<ExtraModRecord> InstallAsync(
         string projectId,

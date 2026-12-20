@@ -334,7 +334,7 @@ public sealed class LauncherBridge : IDisposable
                 installed = true,
                 core = false,
                 desc = "Installed from Modrinth (verified).",
-                icon = "",
+                icon = _modrinth.GetCachedIcon(extra.ProjectId),
             });
         }
 
@@ -411,7 +411,7 @@ public sealed class LauncherBridge : IDisposable
         return ids;
     }
 
-    private static IEnumerable<object> CoreModEntries(ManagedState managed)
+    private IEnumerable<object> CoreModEntries(ManagedState managed)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (PackFileRecord record in managed.CoreFiles)
@@ -429,7 +429,7 @@ public sealed class LauncherBridge : IDisposable
                 installed = true,
                 core = true,
                 desc = "Core modpack file (" + record.Path + "). Protected.",
-                icon = "",
+                icon = _modrinth.GetCachedIcon(pid),
             };
         }
         // Override .jar files under mods/ (for example PVP-Practice-7.5.8.jar) are core mods too.
@@ -1013,6 +1013,9 @@ public sealed class LauncherBridge : IDisposable
             };
         }).ToList();
 
+        // Batch-fetch Modrinth icons for all installed core + extra mods in one cached API call.
+        await _modrinth.FetchIconsBatchAsync(coreIds.Concat(extraIds), CancellationToken.None).ConfigureAwait(false);
+
         return new
         {
             core = CoreModEntries(managed).ToList(),
@@ -1027,7 +1030,7 @@ public sealed class LauncherBridge : IDisposable
                 installed = true,
                 core = false,
                 desc = "Installed from Modrinth (" + e.Path + ").",
-                icon = "",
+                icon = _modrinth.GetCachedIcon(e.ProjectId),
             }).ToList(),
             results,
             searchError,
@@ -1316,7 +1319,7 @@ public sealed class LauncherBridge : IDisposable
         string gameRoot = Path.GetFullPath(AppPaths.GameDir);
         ManagedState managed = ManagedFilesStore.Load();
         HashSet<string> managedPaths = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string rel in managed.Files.Keys)
+        foreach (string rel in managed.Files.Concat(managed.CoreFiles.Select(f => f.Path)))
         {
             try
             {
@@ -1344,8 +1347,8 @@ public sealed class LauncherBridge : IDisposable
             List<ExtraModRecord> remaining = new();
             foreach (ExtraModRecord extra in extras)
             {
-                bool isMod = string.IsNullOrWhiteSpace(extra.Type) ||
-                             string.Equals(extra.Type, "mod", StringComparison.OrdinalIgnoreCase);
+                bool isMod = string.IsNullOrWhiteSpace(extra.Category) ||
+                             string.Equals(extra.Category, "mods", StringComparison.OrdinalIgnoreCase);
                 if (isMod)
                 {
                     TryDeleteGameFile(gameRoot, extra.Path, managedPaths);
@@ -1364,7 +1367,7 @@ public sealed class LauncherBridge : IDisposable
         {
             TryClearNonManagedSubdir(gameRoot, "resourcepacks", managedPaths);
             int before = extras.Count;
-            extras = extras.Where(x => !string.Equals(x.Type, "resourcepack", StringComparison.OrdinalIgnoreCase)).ToList();
+            extras = extras.Where(x => !string.Equals(x.Category, "resourcepacks", StringComparison.OrdinalIgnoreCase)).ToList();
             if (extras.Count != before) extrasModified = true;
             cleared.Add("Extra resource packs");
         }
@@ -1373,7 +1376,7 @@ public sealed class LauncherBridge : IDisposable
         {
             TryClearNonManagedSubdir(gameRoot, "shaderpacks", managedPaths);
             int before = extras.Count;
-            extras = extras.Where(x => !string.Equals(x.Type, "shader", StringComparison.OrdinalIgnoreCase)).ToList();
+            extras = extras.Where(x => !string.Equals(x.Category, "shaders", StringComparison.OrdinalIgnoreCase)).ToList();
             if (extras.Count != before) extrasModified = true;
             cleared.Add("Extra shader packs");
         }
