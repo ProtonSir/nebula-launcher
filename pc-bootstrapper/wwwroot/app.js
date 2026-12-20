@@ -530,15 +530,15 @@
   // Clean FastClient-grade Three.js bone poses + 0.5s smooth 3D bone lerp.
   function getPoseValues(kind, t) {
     var time = t || 0;
-    var breath = Math.sin(time * 2.1);
+    var breath = Math.sin(time * 2.2);
     if (kind === 'hero') {
       return {
-        rotY: 0.14,
-        headX: 0.03 + 0.015 * breath, headY: -0.08 + 0.04 * Math.sin(time * 0.7), headZ: 0,
-        rArmX: 0.05, rArmY: 0, rArmZ: -0.09 - 0.025 * breath,
-        lArmX: -0.05, lArmY: 0, lArmZ: 0.09 + 0.025 * breath,
-        rLegX: -0.03, rLegZ: -0.045, lLegX: 0.03, lLegZ: 0.045,
-        capeX: 0.07 * Math.PI + 0.02 * Math.sin(time)
+        rotY: 0.16,
+        headX: 0.04 + 0.03 * breath, headY: -0.10 + 0.09 * Math.sin(time * 0.85), headZ: 0.02 * Math.sin(time * 0.6),
+        rArmX: 0.14 + 0.04 * breath, rArmY: 0, rArmZ: -0.13 - 0.045 * breath,
+        lArmX: -0.12 - 0.03 * breath, lArmY: 0, lArmZ: 0.13 + 0.045 * breath,
+        rLegX: -0.06, rLegZ: -0.05, lLegX: 0.06, lLegZ: 0.05,
+        capeX: 0.09 * Math.PI + 0.04 * Math.sin(time * 1.4)
       };
     } else if (kind === 'left') {
       return {
@@ -768,6 +768,7 @@
           zoom: 0.96,
           fov: 38
         });
+        if (heroPoseAnim) heroViewer.animation = heroPoseAnim;
         try { if (heroViewer.renderer) heroViewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); } catch (e0) { }
         applySkinLighting(heroViewer);
         heroViewer.autoRotate = false;
@@ -995,7 +996,10 @@
     layers.forEach(function (img) {
       if (!img) return;
       img.classList.toggle('mix-blend-luminosity', mode === 'blend');
+      img.style.filter = mode === 'blend' ? 'grayscale(100%) contrast(1.05)' : '';
     });
+    var customPrev = $('customBgPreviewImg');
+    if (customPrev) customPrev.style.filter = mode === 'blend' ? 'grayscale(100%) contrast(1.05)' : '';
     if (currentHeroBgUrl) {
       var activeLayer = activeHeroBgLayer === 0 ? layers[0] : layers[1];
       if (activeLayer) activeLayer.style.opacity = getHeroBgTargetOpacity();
@@ -1003,12 +1007,12 @@
     if (mode === 'adaptive') {
       tint.style.background = 'radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%)';
       tint.style.mixBlendMode = 'normal';
-      bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
+      bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/12 text-white border border-white/20 cursor-pointer';
       bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
     } else {
       tint.style.background = 'radial-gradient(circle at 50% 55%, rgba(var(--ambient-1), 0.28), transparent 65%), linear-gradient(135deg, rgba(var(--ambient-1), 0.20), rgba(var(--ambient-2), 0.14))';
       tint.style.mixBlendMode = 'soft-light';
-      bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
+      bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/12 text-white border border-white/20 cursor-pointer';
       bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
     }
   }
@@ -1628,7 +1632,7 @@
     }
 
     if (footer) {
-      var statusText = data.status === 'ok' ? 'Showing Top 10 \u2022 Cached JSON' : 'Offline \u2022 Cached JSON';
+      var statusText = data.status === 'ok' ? 'Showing Top 10 \u2022 Live Season Rankings' : 'Offline \u2022 Showing Last Rankings';
       footer.innerHTML = esc(statusText) + (data.season ? ' \u2022 ' + esc(data.season) : '');
     }
   }
@@ -2813,14 +2817,16 @@
     }
     grid.innerHTML = state.accounts.map(function (a) {
       return '<div class="pvp-card p-4 border ' + (a.active ? 'border-white/25 bg-white/[0.04] shadow-[0_0_24px_rgba(255,255,255,0.06),inset_0_1px_0_rgba(255,255,255,0.16)]' : 'border-white/[0.09]') + ' flex flex-col justify-between gap-3.5">' +
-        '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3">' +
-        '<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] flex items-center justify-center font-bold text-white">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
-        '<div><div class="text-sm font-bold text-white">' + esc(a.name) + '</div><div class="text-[11px] text-[#8f9bb3]">' + esc(a.type) + '</div></div></div>' +
-        (a.googleLinked ? '<span class="px-2 py-0.5 rounded bg-[#2fc96b]/15 text-[#2fc96b] border border-[#2fc96b]/35 text-[10px] font-bold">Google Synced</span>' : '<span class="px-2 py-0.5 rounded bg-[#f5b942]/15 text-[#f5b942] text-[10px] font-bold">Not Linked</span>') +
+        '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3 min-w-0">' +
+        '<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] flex items-center justify-center font-bold text-white shrink-0">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div class="min-w-0"><div class="text-sm font-bold text-white truncate">' + esc(a.name) + '</div><div class="text-[11px] text-[#8f9bb3]">' + esc(a.type) + '</div></div></div>' +
+        (a.googleLinked ? '<span class="px-2 py-0.5 rounded bg-[#2fc96b]/15 text-[#2fc96b] border border-[#2fc96b]/35 text-[10px] font-bold shrink-0">Google Synced</span>' : '<span class="px-2 py-0.5 rounded bg-[#f5b942]/15 text-[#f5b942] text-[10px] font-bold shrink-0">Not Linked</span>') +
         '</div><div class="flex flex-col gap-2">' +
         '<button data-link-acc="' + esc(a.id) + '" class="link-google-acc-btn w-full py-2 rounded-lg text-xs font-bold cursor-pointer ' + (a.googleLinked ? 'btn-emerald' : 'btn-crimson') + '">' + (a.googleLinked ? '&#10003; Synced to Website (Unlink)' : 'Link with Google (Sync Stats)') + '</button>' +
-        '<button data-select-acc="' + esc(a.id) + '" class="select-acc-btn w-full py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">' + (a.active ? 'Currently Active' : 'Switch to Account') + '</button>' +
-        '</div></div>';
+        '<div class="flex items-center gap-2">' +
+        '<button data-select-acc="' + esc(a.id) + '" class="select-acc-btn flex-1 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">' + (a.active ? 'Currently Active' : 'Switch to Account') + '</button>' +
+        '<button data-remove-acc="' + esc(a.id) + '" data-remove-name="' + esc(a.name) + '" title="Remove Account" class="remove-acc-btn px-3 py-2 rounded-lg bg-[#e5394f]/10 hover:bg-[#e5394f] text-[#ff6b7d] hover:text-white border border-[#e5394f]/35 text-xs font-bold transition cursor-pointer shrink-0">Remove</button>' +
+        '</div></div></div>';
     }).join('');
 
     grid.querySelectorAll('.select-acc-btn').forEach(function (b) {
@@ -2838,10 +2844,41 @@
         var acc = null;
         for (var i = 0; i < state.accounts.length; i++) if (state.accounts[i].id === b.dataset.linkAcc) acc = state.accounts[i];
         if (!acc) return;
-        if (!acc.googleLinked) openGoogleModal(acc);
-        else {
-          send('unlinkGoogle', { id: acc.id }).then(function () { showToast('Unlinked Google from "' + acc.name + '".'); }).catch(function (err) { showToast(err.message, true); });
+        if (!acc.googleLinked) { openGoogleModal(acc); return; }
+        if (b.dataset.confirmUnlink !== '1') {
+          b.dataset.confirmUnlink = '1';
+          b.textContent = 'Click again to Unlink Google?';
+          b.className = 'link-google-acc-btn w-full py-2 rounded-lg text-xs font-bold cursor-pointer bg-[#e5394f]/20 text-[#ff6b7d] border border-[#e5394f]/60';
+          setTimeout(function () {
+            if (b.dataset.confirmUnlink === '1') {
+              b.dataset.confirmUnlink = '';
+              b.innerHTML = '&#10003; Synced to Website (Unlink)';
+              b.className = 'link-google-acc-btn w-full py-2 rounded-lg text-xs font-bold cursor-pointer btn-emerald';
+            }
+          }, 4000);
+          return;
         }
+        b.dataset.confirmUnlink = '';
+        send('unlinkGoogle', { id: acc.id }).then(function () { showToast('Unlinked Google from "' + acc.name + '".'); }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+    grid.querySelectorAll('.remove-acc-btn').forEach(function (b) {
+      markBound(b, 'click');
+      b.addEventListener('click', function () {
+        var id = b.dataset.removeAcc;
+        var name = b.dataset.removeName || 'account';
+        if (b.dataset.confirmRemove !== '1') {
+          b.dataset.confirmRemove = '1';
+          b.textContent = 'Confirm?';
+          setTimeout(function () {
+            if (b.dataset.confirmRemove === '1') { b.dataset.confirmRemove = ''; b.textContent = 'Remove'; }
+          }, 4000);
+          return;
+        }
+        b.dataset.confirmRemove = '';
+        send('removeAccount', { id: id }).then(function () {
+          showToast('Removed account "' + name + '".');
+        }).catch(function (err) { showToast(err.message, true); });
       });
     });
   }
@@ -2867,6 +2904,8 @@
       return;
     }
     state.activeTab = tabName;
+    var mainEl = $('appMain');
+    if (mainEl) mainEl.scrollTop = 0;
     document.querySelectorAll('.tab-view').forEach(function (s) { s.classList.add('hidden'); s.classList.remove('tab-blur-in'); });
     var el = $('tab-' + tabName);
     if (el) {
@@ -2973,6 +3012,9 @@
       switchTab(step.requireTab, true);
       setTimeout(renderTourStep, 180);
       return;
+    }
+    if (step.targetId === 'looksTabSkinsBtn' && state.looksSubTab !== 'skins' && $('looksTabSkinsBtn')) {
+      $('looksTabSkinsBtn').click();
     }
     var target = $(step.targetId);
     if (!target || target.offsetParent === null) {
@@ -4013,12 +4055,22 @@
       }).catch(function (err) { showToast(err.message, true); });
     });
     bind('testJavaBtn', 'click', function () {
+      var out = $('testJavaResult');
+      if (out) { out.classList.remove('hidden'); out.style.color = '#8f9bb3'; out.textContent = 'Testing bundled Java 21 runtime...'; }
       showToast('Testing Java 21 runtime...');
       send('testJava', {}, 40000).then(function (res) {
-        var first = String(res.output || '').split('\n')[0];
-        if (res.exitCode === 0) showToast('Java OK: ' + first);
-        else showToast('Java test failed (exit ' + res.exitCode + '): ' + first, true);
-      }).catch(function (err) { showToast(err.message, true); });
+        var first = String(res.output || '').split('\n')[0] || 'No output';
+        if (res.exitCode === 0) {
+          if (out) { out.classList.remove('hidden'); out.style.color = '#2fc96b'; out.textContent = '✓ Java OK: ' + first; }
+          showToast('Java OK: ' + first);
+        } else {
+          if (out) { out.classList.remove('hidden'); out.style.color = '#ff6b7d'; out.textContent = '✕ Java test failed (exit ' + res.exitCode + '): ' + first; }
+          showToast('Java test failed (exit ' + res.exitCode + '): ' + first, true);
+        }
+      }).catch(function (err) {
+        if (out) { out.classList.remove('hidden'); out.style.color = '#ff6b7d'; out.textContent = '✕ ' + (err.message || 'Java test failed.'); }
+        showToast(err.message, true);
+      });
     });
     bind('clearDataBtn', 'click', function () {
       send('clearData', {}, 120000).then(function (res) {
@@ -4060,6 +4112,17 @@
     bind('winMinBtn', 'click', function () { send('window', { op: 'minimize' }).catch(function () { }); });
     bind('winMaxBtn', 'click', function () { send('window', { op: 'maximize' }).catch(function () { }); });
     bind('winCloseBtn', 'click', function () { send('window', { op: 'close' }).catch(function () { }); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var lb = $('modGalleryLightbox');
+      if (lb && !lb.classList.contains('hidden')) return;
+      ['addAccountModal', 'uninstallModal', 'modDetailModal'].forEach(function (mid) {
+        var m = $(mid);
+        if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+      });
+      if ($('customizeModal') && !$('customizeModal').classList.contains('hidden')) closeCustomizeModal();
+      if ($('googleModal') && !$('googleModal').classList.contains('hidden')) closeGoogleModal();
+    });
     var appHeader = $('appHeader');
     if (appHeader) {
       appHeader.addEventListener('mousedown', function (e) {
@@ -4133,11 +4196,15 @@
       if (!rafId) rafId = requestAnimationFrame(tick);
     }, { passive: true });
 
-    document.addEventListener('mouseleave', function () {
+    function clearCursorSparks() {
       visible = false;
       dot.style.opacity = '0';
       halo.style.opacity = '0';
-    });
+      for (var i = 0; i < POOL; i++) { sparks[i].life = 0; sparks[i].el.style.opacity = '0'; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+    document.addEventListener('mouseleave', clearCursorSparks);
+    window.addEventListener('blur', clearCursorSparks);
   }
 
   // ------------------------------------------------------------------ test hook

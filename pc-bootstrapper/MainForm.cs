@@ -306,6 +306,12 @@ public sealed class MainForm : Form
         Show();
         if (WindowState == FormWindowState.Minimized)
             WindowState = FormWindowState.Maximized;
+        else if (WindowState == FormWindowState.Maximized)
+        {
+            // Force a clean WM_NCCALCSIZE recalculation so the restored window never sits shifted down.
+            WindowState = FormWindowState.Normal;
+            WindowState = FormWindowState.Maximized;
+        }
         Activate();
     }
 

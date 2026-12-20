@@ -11,6 +11,8 @@ public static class RamCalc
     /// Returns ram_mb from config when it is greater than 0.
     /// Otherwise uses 50% of total system RAM, clamped to 2048..4096 MB.
     /// </summary>
+    private static bool _loggedAutoRam;
+
     public static int Compute(int configuredMb)
     {
         if (configuredMb > 0)
@@ -20,7 +22,11 @@ public static class RamCalc
         long totalMb = (long)(totalBytes / (1024UL * 1024UL));
         long half = totalMb / 2;
         long ram = Math.Clamp(half, MinAutoMb, MaxAutoMb);
-        Log.Info($"Auto RAM: system={totalMb} MB, chosen={ram} MB");
+        if (!_loggedAutoRam)
+        {
+            _loggedAutoRam = true;
+            Log.Info($"Auto RAM: system={totalMb} MB, chosen={ram} MB");
+        }
         return (int)ram;
     }
 
