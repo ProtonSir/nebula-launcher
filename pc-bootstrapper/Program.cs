@@ -17,7 +17,7 @@ internal static class Program
         }
 
         Log.Init();
-        Log.Info("=== PvP Practice launcher 1.0.0 starting. Args: " + string.Join(' ', args) + " ===");
+        Log.Info("=== PvP Practice Launcher 2.0.0 starting. Args: " + string.Join(' ', args) + " ===");
 
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -38,27 +38,8 @@ internal static class Program
             e.SetObserved();
         };
 
-        // First run: copy the exe to %AppData%\PvPPractice\app and start that copy.
-        try
-        {
-            if (SelfInstaller.RestartFromInstallDirIfNeeded(args))
-                return 0;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Self-install failed.", ex);
-            MessageBox.Show(
-                "Could not install the launcher to:\n" + AppPaths.Root + "\n\n" + ex.Message,
-                "PvP Practice",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-            return 1;
-        }
-
-        ShortcutHelper.EnsureShortcuts();
-
-        Application.Run(new SplashForm(options));
+        Application.Run(new MainForm(options));
         Log.Info("Launcher exit.");
-        return 0;
+        return Environment.ExitCode;
     }
 }

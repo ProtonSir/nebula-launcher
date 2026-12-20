@@ -1,0 +1,1020 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+
+namespace PvPPractice;
+
+/// <summary>Handles every window.chrome.webview.postMessage action from wwwroot/index.html.</summary>
+public sealed class LauncherBridge : IDisposable
+{
+    private readonly CliOptions _options;
+    private readonly MainForm _form;
+    private readonly AccountManager _accounts;
+    private readonly WebsiteSyncService _site = new();
+    private readonly ModrinthService _modrinth;
+    private readonly GoogleLinkService _google = new();
+    private readonly Dictionary<string, (DateTime At, object Data)> _modCache = new();
+    private LauncherConfig _config;
+    private CancellationTokenSource? _installCts;
+    private Process? _gameProcess;
+    private string _phase = "idle";
+    private bool _installing;
+    private bool _stoppedByUser;
+    private bool _lastInstallSkipped;
+    private string _lastInstallResult = "";
+
+    public AccountManager Accounts => _accounts;
+    public LauncherConfig Config => _config;
+    public string Phase => _phase;
+    public bool Installing => _installing;
+    public int GamePid => _gameProcess != null && !_gameProcess.HasExited ? _gameProcess.Id : 0;
+    public bool LastInstallSkipped => _lastInstallSkipped;
+    public string LastInstallResult => _lastInstallResult;
+
+    private bool IsSelfTest => _options.SelfTest || _options.SelfTestPhase2;
+
+    public LauncherBridge(CliOptions options, MainForm form)
+    {
+        _options = options;
+        _form = form;
+        _config = ConfigStore.Load();
+        AppPaths.ConfigureGameDir(_config.GameDir);
+        if (!string.Equals(_config.GameDir, AppPaths.GameDir, StringComparison.OrdinalIgnoreCase))
+        {
+            _config.GameDir = AppPaths.GameDir;
+            ConfigStore.Save(_config);
+        }
+        AppPaths.EnsureGameFolders();
+        Directory.CreateDirectory(AppPaths.UserFilesDir);
+        _accounts = new AccountManager();
+        _modrinth = new ModrinthService(Net.Client);
+        _google.Completed += OnGoogleCompleted;
+        Log.Info("Game data folder: " + AppPaths.GameDir);
+        Log.Info("Accounts: " + _accounts.List().Count + ", active: " + (_accounts.Active?.Name ?? "none"));
+    }
+
+    // ------------------------------------------------------------------ messaging
+
+    private void Send(object payload) => _form.PostJson(JsonSerializer.Serialize(payload));
+
+    private void SendEvent(string name, object? data = null) => Send(new { type = "event", name, data });
+
+    private void SendReply(string reqId, bool ok, object? data, string error) =>
+        Send(new { type = "reply", reqId, ok, data, error });
+
+    public async Task HandleMessageAsync(string json)
+    {
+        string action = "";
+        string reqId = "";
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(json);
+            JsonElement root = doc.RootElement;
+            action = GetString(root, "action");
+            reqId = GetString(root, "reqId");
+            JsonElement data = root.TryGetProperty("data", out JsonElement d) && d.ValueKind == JsonValueKind.Object ? d : default;
+            Log.Info("Bridge action: " + action);
+
+            object? result;
+            bool ok = true;
+            string error = "";
+            try
+            {
+                result = await DispatchAsync(action, data);
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
+                result = null;
+                Log.Error("Bridge action failed: " + action, ex);
+            }
+
+            SendReply(reqId, ok, result, error);
+            if (!ok)
+                SendEvent("toast", new { message = error, error = true });
+            if (action != "getState")
+                SendEvent("state", BuildState());
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Bridge message error (" + action + ").", ex);
+            if (reqId.Length > 0)
+                SendReply(reqId, false, null, "Unexpected launcher error.");
+        }
+    }
+
+    private async Task<object?> DispatchAsync(string action, JsonElement d)
+    {
+        switch (action)
+        {
+            case "hello":
+                return new { ok = true };
+
+            case "getState":
+                return BuildState();
+
+            case "installPack":
+                return await InstallFlowAsync();
+
+            case "play":
+                return await StartGameAsync();
+
+            case "stopGame":
+                return await StopGameAsync();
+
+            case "addLocalAccount":
+                return DoAddLocal(GetString(d, "name"));
+
+            case "addMicrosoftAccount":
+            {
+                Account account = await _accounts.AddMicrosoftAsync(CancellationToken.None);
+                return new { added = account.Name, state = BuildState() };
+            }
+
+            case "switchAccount":
+                _accounts.SetActive(GetString(d, "id"));
+                return BuildState();
+
+            case "removeAccount":
+                _accounts.Remove(GetString(d, "id"));
+                return BuildState();
+
+            case "unlinkGoogle":
+                _accounts.UnlinkGoogle(GetString(d, "id"));
+                return BuildState();
+
+            case "googleBegin":
+                return await GoogleBeginAsync(GetString(d, "id"));
+
+            case "googleOpenBrowser":
+                if (string.IsNullOrWhiteSpace(_google.AuthUrl))
+                    throw new InvalidOperationException("Start the Google link first.");
+                BrowserLauncher.Open(_google.AuthUrl!, _config.PreferredBrowser);
+                return new { opened = true, browser = BrowserLauncher.DisplayName(_config.PreferredBrowser) };
+
+            case "googleCancel":
+                _google.Cancel();
+                return new { cancelled = true };
+
+            case "openUrl":
+                BrowserLauncher.Open(GetString(d, "url"), _config.PreferredBrowser);
+                return new { opened = true };
+
+            case "getLeaderboard":
+                return await BuildLeaderboardAsync(GetString(d, "filter"));
+
+            case "getFriends":
+                // Friends and friend requests need a website session. No extra database calls are made here.
+                return new
+                {
+                    friends = Array.Empty<object>(),
+                    requests = Array.Empty<object>(),
+                    linked = _accounts.Active?.GoogleLinked ?? false,
+                };
+
+            case "modsList":
+                return await ModsListAsync(GetString(d, "query"), GetString(d, "category"));
+
+            case "modrinthInstall":
+                return await ModrinthInstallAsync(GetString(d, "projectId"), GetString(d, "title"), GetString(d, "category"));
+
+            case "modrinthRemove":
+                _modrinth.Remove(GetString(d, "projectId"));
+                return await ModsListAsync(GetString(d, "query"), GetString(d, "category"));
+
+            case "setSetting":
+                return ApplySetting(GetString(d, "key"), d);
+
+            case "uploadBg":
+                return UploadBackground(GetString(d, "dataUrl"));
+
+            case "clearBg":
+            {
+                Account? acc = _accounts.Active ?? throw new InvalidOperationException("Add a Minecraft account first.");
+                _accounts.ClearCustomBackground(acc.Id);
+                return BuildState();
+            }
+
+            case "uploadSkin":
+                return UploadSkin(GetString(d, "accountId"), GetString(d, "dataUrl"));
+
+            case "setSkinPreset":
+                _accounts.SetSkinPreset(GetString(d, "accountId"), GetString(d, "skin"));
+                return BuildState();
+
+            case "setCape":
+                _accounts.SetCape(GetString(d, "accountId"), GetString(d, "cape"));
+                return BuildState();
+
+            case "checkRepair":
+                return await RepairAsync();
+
+            case "undoRepair":
+                return new { restored = PackSyncer.UndoLastRepair() };
+
+            case "testJava":
+                return await Task.Run(() =>
+                {
+                    var (exitCode, output) = GameRunner.TestJava();
+                    return (object)new { exitCode, output };
+                });
+
+            case "sendDiag":
+                return await Task.Run(() => new { path = DiagnosticsService.CreateReport(_config, _accounts) });
+
+            case "clearData":
+                return ClearData();
+
+            case "uninstall":
+                return Uninstall(GetBool(d, "keepSaves", true));
+
+            case "window":
+                return HandleWindowAction(GetString(d, "op"));
+
+            default:
+                throw new InvalidOperationException("Unknown launcher action: " + action);
+        }
+    }
+
+    private object DoAddLocal(string name)
+    {
+        Account account = _accounts.AddLocal(name.Trim());
+        return new { added = account.Name, state = BuildState() };
+    }
+
+    // ------------------------------------------------------------------ state
+
+    public object BuildState()
+    {
+        Account? active = _accounts.Active;
+        ManagedState managed = ManagedFilesStore.Load();
+        bool installed = IsPackInstalled(managed);
+        bool running = _gameProcess != null && !_gameProcess.HasExited;
+
+        var accounts = _accounts.List().Select(a => new
+        {
+            id = a.Id,
+            name = a.Name,
+            type = a.TypeLabel,
+            googleLinked = a.GoogleLinked,
+            googleEmail = a.GoogleEmail,
+            active = active != null && a.Id == active.Id,
+            skin = a.Skin,
+            skinUrl = SkinUrl(a),
+            cape = a.Cape,
+            customBgUrl = BackgroundUrl(a),
+        }).ToList();
+
+        int ramMb = _config.RamMb > 0 ? _config.RamMb : RamCalc.Compute(0);
+        var settings = new
+        {
+            ramGb = Math.Clamp((int)Math.Round(ramMb / 1024.0), 2, 8),
+            ramAuto = _config.RamMb <= 0,
+            fullscreen = _config.Fullscreen,
+            resWidth = _config.ResWidth,
+            resHeight = _config.ResHeight,
+            launchBehavior = _config.LaunchBehavior,
+            simDownloads = _config.SimDownloads,
+            customCursor = _config.CustomCursor,
+            hideCharacter = _config.HideCharacter,
+            preferredBrowser = _config.PreferredBrowser,
+            selectedBg = _config.SelectedBg,
+            hasCustomBg = active != null && !string.IsNullOrEmpty(active.CustomBg),
+            tutorialDone = _config.TutorialDone,
+        };
+
+        var mods = new List<object>();
+        mods.AddRange(CoreModEntries(managed));
+        foreach (ExtraModRecord extra in ExtraModsStore.Load())
+        {
+            mods.Add(new
+            {
+                id = extra.ProjectId,
+                name = extra.Title,
+                author = "Modrinth",
+                cat = extra.Category,
+                downloads = "",
+                installed = true,
+                core = false,
+                desc = "Installed from Modrinth (verified).",
+                icon = "",
+            });
+        }
+
+        return new
+        {
+            packVersion = string.IsNullOrWhiteSpace(_config.InstalledPackVersion) ? "7.5.4" : _config.InstalledPackVersion,
+            mcVersion = string.IsNullOrWhiteSpace(_config.InstalledMcVersion) ? "1.21.11" : _config.InstalledMcVersion,
+            fabricVersion = string.IsNullOrWhiteSpace(_config.InstalledFabricVersion) ? "0.20.1" : _config.InstalledFabricVersion,
+            installed,
+            running,
+            phase = _phase,
+            installing = _installing,
+            gameDir = AppPaths.GameDir,
+            accounts,
+            settings,
+            mods,
+            coreFiles = managed.CoreFiles.Count,
+        };
+    }
+
+    private bool IsPackInstalled(ManagedState managed) =>
+        !string.IsNullOrWhiteSpace(_config.InstalledPackVersion)
+        && string.Equals(managed.PackVersion, _config.InstalledPackVersion, StringComparison.OrdinalIgnoreCase)
+        && Directory.Exists(AppPaths.GameDir)
+        && managed.Files.Count > 0;
+
+    private static string? SkinUrl(Account a)
+    {
+        if (a.Skin == "custom" && !string.IsNullOrWhiteSpace(a.SkinPath) &&
+            File.Exists(Path.Combine(AppPaths.UserFilesDir, a.SkinPath.Replace('/', Path.DirectorySeparatorChar))))
+            return "https://userfiles.pvppractice.local/" + a.SkinPath + "?v=" + File.GetLastWriteTimeUtc(Path.Combine(AppPaths.UserFilesDir, a.SkinPath.Replace('/', Path.DirectorySeparatorChar))).Ticks;
+        return null;
+    }
+
+    private static string? BackgroundUrl(Account a)
+    {
+        if (string.IsNullOrWhiteSpace(a.CustomBg))
+            return null;
+        return "https://userfiles.pvppractice.local/" + a.CustomBg;
+    }
+
+    private static IEnumerable<object> CoreModEntries(ManagedState managed)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PackFileRecord record in managed.CoreFiles)
+        {
+            seen.Add(record.Path);
+            yield return new
+            {
+                id = "core:" + record.Path,
+                name = Path.GetFileNameWithoutExtension(record.Path),
+                author = "PvP Practice Pack",
+                cat = CategoryFromPath(record.Path),
+                downloads = "",
+                installed = true,
+                core = true,
+                desc = "Core modpack file (" + record.Path + "). Protected.",
+                icon = "",
+            };
+        }
+        // Override .jar files under mods/ (for example PVP-Practice-7.5.4.jar) are core mods too.
+        foreach (string file in managed.Files)
+        {
+            if (!file.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) || !file.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (seen.Contains(file))
+                continue;
+            seen.Add(file);
+            yield return new
+            {
+                id = "core:" + file,
+                name = Path.GetFileNameWithoutExtension(file),
+                author = "PvP Practice Pack",
+                cat = "mods",
+                downloads = "",
+                installed = true,
+                core = true,
+                desc = "Core modpack file (" + file + "). Protected.",
+                icon = "",
+            };
+        }
+    }
+
+    private static string CategoryFromPath(string path)
+    {
+        if (path.StartsWith("resourcepacks/", StringComparison.OrdinalIgnoreCase)) return "resourcepacks";
+        if (path.StartsWith("shaderpacks/", StringComparison.OrdinalIgnoreCase)) return "shaders";
+        return "mods";
+    }
+
+    // ------------------------------------------------------------------ install
+
+    private async Task<object> InstallFlowAsync()
+    {
+        if (_installing)
+            throw new InvalidOperationException("An install is already running.");
+        _installing = true;
+        _installCts = new CancellationTokenSource();
+        CancellationToken ct = _installCts.Token;
+        _lastInstallSkipped = false;
+        _lastInstallResult = "";
+        try
+        {
+            SendEvent("packProgress", new { stepLabel = "Fetching pc-manifest.json...", pct = 0, fileCount = 0, total = 0 });
+            var progress = new Progress<PackProgress>(p =>
+                SendEvent("packProgress", new { stepLabel = p.StepLabel, pct = p.Pct, fileCount = p.FileCount, total = p.TotalFiles }));
+
+            ManagedState previous = ManagedFilesStore.Load();
+            var syncer = new PackSyncer(Net.Client, _config.SimDownloads);
+            SyncResult sync = await syncer.SyncAsync(_options.TestMrpack, null, _config, previous, _options.ForceSync, progress, ct);
+
+            _config.InstalledPackVersion = sync.PackVersion;
+            ConfigStore.Save(_config);
+
+            if (_options.TestGame == null)
+            {
+                var gameProgress = new Progress<ProgressUpdate>(u =>
+                    SendEvent("packProgress", new { stepLabel = u.Status, pct = 95 + (u.Fraction ?? 0) * 5, fileCount = sync.CoreFileCount, total = Math.Max(sync.CoreFileCount, 1) }));
+                var game = new GameRunner();
+                SendEvent("packProgress", new { stepLabel = "Checking Minecraft, Fabric and Java 21...", pct = 95, fileCount = sync.CoreFileCount, total = sync.CoreFileCount });
+                InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, gameProgress, ct);
+                Log.Info("Game install result: " + outcome.VersionName + ", installedNow=" + outcome.InstalledNow);
+            }
+            else
+            {
+                Log.Info("Test game mode: skipping the Minecraft/Fabric/Java download.");
+            }
+
+            _config.InstalledMcVersion = sync.MinecraftVersion;
+            _config.InstalledFabricVersion = sync.FabricLoaderVersion;
+            ConfigStore.Save(_config);
+            GameOptions.EnsureNarratorOff(AppPaths.GameDir);
+
+            _lastInstallSkipped = sync.Skipped;
+            _lastInstallResult = sync.Skipped ? "skipped" : sync.OfflineFallback ? "offline" : "installed";
+            Log.Info($"Install flow done: pack {sync.PackVersion}, skipped={sync.Skipped}, offline={sync.OfflineFallback}, coreFiles={sync.CoreFileCount}");
+            SendEvent("packDone", new { packVersion = sync.PackVersion, skipped = sync.Skipped, offline = sync.OfflineFallback });
+            return new { packVersion = sync.PackVersion, skipped = sync.Skipped, offlineFallback = sync.OfflineFallback, coreFiles = sync.CoreFileCount };
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Info("Install cancelled by the user.");
+            SendEvent("packFailed", new { message = "Install cancelled." });
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SendEvent("packFailed", new { message = ex.Message });
+            throw;
+        }
+        finally
+        {
+            _installing = false;
+            _installCts?.Dispose();
+            _installCts = null;
+        }
+    }
+
+    // ------------------------------------------------------------------ game process
+
+    private async Task<object> StartGameAsync()
+    {
+        if (_gameProcess != null && !_gameProcess.HasExited)
+            throw new InvalidOperationException("Minecraft is already running.");
+        Account active = _accounts.Active ?? throw new InvalidOperationException("Add a Minecraft account first to unlock Play.");
+        ManagedState managed = ManagedFilesStore.Load();
+        if (!IsPackInstalled(managed))
+            throw new InvalidOperationException("Install the modpack first.");
+
+        _stoppedByUser = false;
+
+        if (_options.TestGame != null)
+        {
+            string exe = _options.TestGame;
+            string args = Path.GetFileName(exe).Equals("ping.exe", StringComparison.OrdinalIgnoreCase) ? "-t 127.0.0.1" : "";
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true };
+            Process testProcess = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the test game process.");
+            _gameProcess = testProcess;
+            _phase = "launching";
+            Log.Info("Test game process started. PID=" + testProcess.Id);
+            SendEvent("gamePhase", new { phase = "launching", pid = testProcess.Id });
+            _ = WatchGameAsync(testProcess, 2500);
+            return new { started = true, pid = testProcess.Id };
+        }
+
+        var sync = new SyncResult
+        {
+            PackVersion = managed.PackVersion,
+            MinecraftVersion = managed.MinecraftVersion,
+            FabricLoaderVersion = managed.FabricLoaderVersion,
+            CoreFileCount = managed.CoreFiles.Count,
+        };
+
+        var game = new GameRunner();
+        var installProgress = new Progress<ProgressUpdate>(u =>
+            SendEvent("packProgress", new { stepLabel = u.Status, pct = (u.Fraction ?? 0) * 100, fileCount = 0, total = 0 }));
+        SendEvent("gamePhase", new { phase = "launching", pid = 0 });
+        _phase = "launching";
+        InstallOutcome outcome = await game.InstallAsync(sync, _config, _options.Repair, installProgress, CancellationToken.None);
+        _config.InstalledMcVersion = sync.MinecraftVersion;
+        _config.InstalledFabricVersion = sync.FabricLoaderVersion;
+        ConfigStore.Save(_config);
+
+        int ramMb = RamCalc.Compute(_config.RamMb);
+        Process process = await game.BuildAndStartAsync(new LaunchSpec
+        {
+            Username = active.Name,
+            Uuid = active.Uuid,
+            VersionName = outcome.VersionName,
+            RamMb = ramMb,
+            Fullscreen = _config.Fullscreen,
+            ResWidth = _config.ResWidth,
+            ResHeight = _config.ResHeight,
+        }, CancellationToken.None);
+
+        _gameProcess = process;
+        _phase = "launching";
+        Log.Info("Minecraft process started. PID=" + process.Id);
+        SendEvent("gamePhase", new { phase = "launching", pid = process.Id });
+        _ = WatchGameAsync(process, 3000);
+        return new { started = true, pid = process.Id };
+    }
+
+    private async Task WatchGameAsync(Process process, int launchingDelayMs)
+    {
+        try
+        {
+            if (launchingDelayMs > 0)
+                await Task.Delay(launchingDelayMs);
+            if (!process.HasExited)
+            {
+                _phase = "running";
+                Log.Info("Game phase: Running. PID=" + process.Id);
+                SendEvent("gamePhase", new { phase = "running", pid = process.Id });
+                if (!IsSelfTest)
+                    ApplyLaunchBehavior(_config.LaunchBehavior, started: true);
+            }
+
+            await process.WaitForExitAsync();
+            int code = process.ExitCode;
+            bool wasStopped = _stoppedByUser;
+            if (ReferenceEquals(_gameProcess, process))
+            {
+                _gameProcess = null;
+                _phase = "idle";
+            }
+            Log.Info($"Game process exited. PID={process.Id} exitCode={code} stoppedByUser={wasStopped}");
+            SendEvent("gameExited", new { pid = process.Id, exitCode = code, stopped = wasStopped });
+            if (!IsSelfTest)
+                ApplyLaunchBehavior(_config.LaunchBehavior, started: false);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Game watcher error: " + ex.Message);
+        }
+    }
+
+    private void ApplyLaunchBehavior(string behavior, bool started)
+    {
+        if (behavior == "stay")
+            return;
+        if (behavior == "close")
+        {
+            if (started)
+            {
+                Log.Info("Launch behavior 'close': closing the launcher while Minecraft runs.");
+                _form.BeginInvoke(new Action(() => _form.Close()));
+            }
+            return;
+        }
+        // minimize: hide while the game runs and restore on exit.
+        if (started)
+            _form.BeginInvoke(new Action(() => _form.HideForGame()));
+        else
+            _form.BeginInvoke(new Action(() => _form.RestoreAfterGame()));
+    }
+
+    private async Task<object> StopGameAsync()
+    {
+        Process? process = _gameProcess;
+        if (process == null || process.HasExited)
+        {
+            _gameProcess = null;
+            _phase = "idle";
+            return new { stopped = true, wasRunning = false };
+        }
+
+        _stoppedByUser = true;
+        int pid = process.Id;
+        try
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            Log.Warn("STOP: process tree kill note: " + ex.Message);
+        }
+        Log.Info("STOP (End Task): killed process tree. PID=" + pid);
+        _gameProcess = null;
+        _phase = "stopped";
+        SendEvent("gamePhase", new { phase = "stopped", pid });
+        return new { stopped = true, wasRunning = true, pid };
+    }
+
+    // ------------------------------------------------------------------ accounts / google
+
+    private async Task<object> GoogleBeginAsync(string accountId)
+    {
+        Account account = _accounts.Find(accountId) ?? throw new InvalidOperationException("Account not found.");
+        PackManifest? manifest = PackSyncer.LastManifest;
+        if (manifest == null)
+        {
+            try
+            {
+                var syncer = new PackSyncer(Net.Client, _config.SimDownloads);
+                manifest = await syncer.FetchManifestAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Could not read Google client settings from the manifest: " + ex.Message);
+            }
+        }
+        string url = _google.Begin(account.Id, manifest?.GoogleClientId, manifest?.GoogleClientSecret);
+        string browserKey = _config.PreferredBrowser;
+        return new
+        {
+            url,
+            browserKey,
+            browser = BrowserLauncher.DisplayName(browserKey),
+            accountId = account.Id,
+            accountName = account.Name,
+        };
+    }
+
+    private void OnGoogleCompleted(string accountId, bool ok, string message)
+    {
+        try
+        {
+            if (ok)
+            {
+                _accounts.MarkGoogleLinked(accountId, message);
+                SendEvent("googleResult", new { ok = true, accountId, email = message });
+            }
+            else
+            {
+                SendEvent("googleResult", new { ok = false, accountId, error = message });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Google link completion failed.", ex);
+            SendEvent("googleResult", new { ok = false, accountId, error = ex.Message });
+        }
+        SendEvent("state", BuildState());
+    }
+
+    // ------------------------------------------------------------------ leaderboard
+
+    private async Task<object> BuildLeaderboardAsync(string filter)
+    {
+        filter = filter is "today" or "weekly" ? filter : "overall";
+        LeaderboardData data = await _site.GetLeaderboardAsync(filter, CancellationToken.None);
+        Account? active = _accounts.Active;
+        PlayerStanding? my = active != null ? await _site.GetPlayerAsync(active.Name, CancellationToken.None) : null;
+        bool inTop = false;
+        if (my != null && active != null)
+            inTop = data.Entries.Any(e => e.Rank == my.Rank && e.Name.Equals(active.Name, StringComparison.OrdinalIgnoreCase));
+
+        return new
+        {
+            filter = data.Filter,
+            season = data.SeasonName,
+            status = data.Status,
+            fromCache = data.FromCache,
+            fetchedAtMs = data.FetchedAtMs,
+            entries = data.Entries.Take(10).Select(e => new
+            {
+                rank = e.Rank,
+                name = e.Name,
+                points = e.Points,
+                tier = e.Tier,
+                streak = e.Streak,
+            }).ToList(),
+            my = my == null || active == null ? null : new
+            {
+                rank = my.Rank,
+                name = active.Name,
+                points = my.Points,
+                tier = my.Tier,
+                streak = my.Streak,
+                pointsToNext = my.PointsToNext,
+                inTop10 = inTop,
+            },
+        };
+    }
+
+    // ------------------------------------------------------------------ mods
+
+    private async Task<object> ModsListAsync(string query, string category)
+    {
+        category = category is "mods" or "resourcepacks" or "shaders" ? category : "all";
+        query = (query ?? "").Trim();
+        ManagedState managed = ManagedFilesStore.Load();
+        List<ExtraModRecord> extra = ExtraModsStore.Load();
+        var installedIds = new HashSet<string>(extra.Select(e => e.ProjectId), StringComparer.OrdinalIgnoreCase);
+
+        object? results = null;
+        string searchError = "";
+        string cacheKey = (query + "|" + category).ToLowerInvariant();
+        if (_modCache.TryGetValue(cacheKey, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(5))
+        {
+            results = hit.Data;
+        }
+        else
+        {
+            try
+            {
+                List<ModrinthHit> hits = await _modrinth.SearchAsync(query, category, CancellationToken.None);
+                results = hits.Select(h => new
+                {
+                    id = h.ProjectId,
+                    name = h.Title,
+                    author = h.Author,
+                    cat = h.Category,
+                    downloads = FormatDownloads(h.Downloads),
+                    installed = installedIds.Contains(h.ProjectId),
+                    core = false,
+                    desc = h.Description,
+                    icon = h.IconUrl,
+                }).ToList();
+                _modCache[cacheKey] = (DateTime.UtcNow, results!);
+            }
+            catch (Exception ex)
+            {
+                searchError = "Modrinth search is offline: " + ex.Message;
+                Log.Warn(searchError);
+            }
+        }
+
+        return new
+        {
+            core = CoreModEntries(managed).ToList(),
+            extra = extra.Select(e => new
+            {
+                id = e.ProjectId,
+                name = e.Title,
+                author = "Modrinth",
+                cat = e.Category,
+                downloads = "",
+                installed = true,
+                core = false,
+                desc = "Installed from Modrinth (verified).",
+                icon = "",
+            }).ToList(),
+            results = results ?? new List<object>(),
+            searchError,
+        };
+    }
+
+    private async Task<object> ModrinthInstallAsync(string projectId, string title, string category)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            throw new InvalidOperationException("Modrinth project id is missing.");
+        if (!IsPackInstalled(ManagedFilesStore.Load()))
+            throw new InvalidOperationException("Install the modpack first.");
+        var status = new Progress<string>(s => SendEvent("toast", new { message = s }));
+        await _modrinth.InstallAsync(projectId, title, category, status, CancellationToken.None);
+        _modCache.Clear();
+        return await ModsListAsync("", "all");
+    }
+
+    private static string FormatDownloads(long downloads) => downloads switch
+    {
+        >= 1_000_000 => (downloads / 1_000_000.0).ToString("0.0", CultureInfo.InvariantCulture) + "M",
+        >= 1_000 => (downloads / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture) + "K",
+        _ => downloads.ToString(CultureInfo.InvariantCulture),
+    };
+
+    // ------------------------------------------------------------------ settings / themes / looks
+
+    private object ApplySetting(string key, JsonElement d)
+    {
+        switch (key)
+        {
+            case "ramGb":
+                _config.RamMb = Math.Clamp(GetInt(d, "value", 4), 1, 32) * 1024;
+                break;
+            case "fullscreen":
+                _config.Fullscreen = GetBool(d, "value", false);
+                break;
+            case "resWidth":
+                _config.ResWidth = Math.Clamp(GetInt(d, "value", 1280), 320, 7680);
+                break;
+            case "resHeight":
+                _config.ResHeight = Math.Clamp(GetInt(d, "value", 720), 240, 4320);
+                break;
+            case "launchBehavior":
+                _config.LaunchBehavior = GetString(d, "value");
+                break;
+            case "simDownloads":
+                _config.SimDownloads = Math.Clamp(GetInt(d, "value", 2), 1, 16);
+                break;
+            case "customCursor":
+                _config.CustomCursor = GetBool(d, "value", true);
+                break;
+            case "hideCharacter":
+                _config.HideCharacter = GetBool(d, "value", false);
+                break;
+            case "preferredBrowser":
+                _config.PreferredBrowser = GetString(d, "value");
+                break;
+            case "selectedBg":
+                _config.SelectedBg = GetString(d, "value");
+                break;
+            case "tutorialDone":
+                _config.TutorialDone = GetBool(d, "value", false);
+                break;
+            default:
+                throw new InvalidOperationException("Unknown setting: " + key);
+        }
+        ConfigStore.Save(_config);
+        Log.Info($"Setting saved: {key} = {d.GetProperty("value")}");
+        return BuildState();
+    }
+
+    private object UploadBackground(string dataUrl)
+    {
+        Account acc = _accounts.Active ?? throw new InvalidOperationException("Add a Minecraft account first.");
+        var (bytes, ext) = DecodeDataUrl(dataUrl);
+        _accounts.SetCustomBackground(acc.Id, bytes, ext);
+        return BuildState();
+    }
+
+    private object UploadSkin(string accountId, string dataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+            accountId = _accounts.Active?.Id ?? "";
+        var (bytes, ext) = DecodeDataUrl(dataUrl);
+        if (ext != ".png")
+            throw new InvalidOperationException("Skin must be a PNG image.");
+        _accounts.SetCustomSkin(accountId, bytes);
+        return BuildState();
+    }
+
+    private static (byte[] Bytes, string Ext) DecodeDataUrl(string dataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(dataUrl))
+            throw new InvalidOperationException("No file data was received.");
+        int comma = dataUrl.IndexOf(',');
+        if (comma < 0)
+            throw new InvalidOperationException("The file data is not valid.");
+        string header = dataUrl[..comma];
+        string ext = ".png";
+        if (header.Contains("image/jpeg", StringComparison.OrdinalIgnoreCase)) ext = ".jpg";
+        else if (header.Contains("image/webp", StringComparison.OrdinalIgnoreCase)) ext = ".webp";
+        byte[] bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+        return (bytes, ext);
+    }
+
+    // ------------------------------------------------------------------ repair / diagnostics / danger zone
+
+    private async Task<object> RepairAsync()
+    {
+        var syncer = new PackSyncer(Net.Client, _config.SimDownloads);
+        var progress = new Progress<PackProgress>(p =>
+            SendEvent("repairProgress", new { stepLabel = p.StepLabel, pct = p.Pct }));
+        SendEvent("repairProgress", new { stepLabel = "Checking core mods...", pct = 0 });
+        RepairReport report = await syncer.RepairAsync(progress, CancellationToken.None);
+        return report;
+    }
+
+    private object ClearData()
+    {
+        Log.Info("Clear All Data requested.");
+        try
+        {
+            if (Directory.Exists(AppPaths.TmpDir))
+                foreach (string file in Directory.EnumerateFiles(AppPaths.TmpDir))
+                    try { File.Delete(file); } catch { }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Clear tmp: " + ex.Message);
+        }
+
+        foreach (ExtraModRecord extra in ExtraModsStore.Load())
+        {
+            try
+            {
+                string path = Path.GetFullPath(Path.Combine(AppPaths.GameDir, extra.Path.Replace('/', Path.DirectorySeparatorChar)));
+                if (path.StartsWith(Path.GetFullPath(AppPaths.GameDir), StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                    File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Clear extra mod: " + ex.Message);
+            }
+        }
+        ExtraModsStore.Save(new List<ExtraModRecord>());
+        ManagedFilesStore.Save(new ManagedState());
+        _config.InstalledPackVersion = "";
+        _config.InstalledMcVersion = "";
+        _config.InstalledFabricVersion = "";
+        ConfigStore.Save(_config);
+        _modCache.Clear();
+        PackSyncer.TryCleanTemp();
+        Log.Info("Clear All Data: cache and installed pack files were reset. saves/, screenshots/, options.txt and tiers.txt were kept.");
+        return new { cleared = true, message = "Local cache cleared. Saves, screenshots and options.txt were kept." };
+    }
+
+    private object Uninstall(bool keepSaves)
+    {
+        Log.Info("Uninstall requested. keepSaves=" + keepSaves);
+        if (!keepSaves)
+        {
+            try
+            {
+                string gameRoot = Path.GetFullPath(AppPaths.GameDir);
+                string saves = Path.GetFullPath(Path.Combine(gameRoot, "saves"));
+                if (saves.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase) && Directory.Exists(saves))
+                    Directory.Delete(saves, true);
+                foreach (string name in new[] { "tiers.txt", "screenshots" })
+                {
+                    string p = Path.GetFullPath(Path.Combine(gameRoot, name));
+                    if (!p.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (File.Exists(p)) File.Delete(p);
+                    else if (Directory.Exists(p)) Directory.Delete(p, true);
+                }
+                Log.Info("Uninstall: saves, screenshots and tiers.txt were removed (keep saves was off).");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Uninstall cleanup: " + ex.Message);
+            }
+        }
+
+        var candidates = new List<string>
+        {
+            Path.Combine(AppPaths.InstallDir, "uninstall.exe"),
+            Path.Combine(Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "", "uninstall.exe"),
+            Path.Combine(AppPaths.InstallDir, "unins000.exe"),
+            Path.Combine(Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "", "unins000.exe"),
+        };
+        try
+        {
+            foreach (string dir in new[] { AppPaths.InstallDir, Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "" })
+            {
+                if (dir.Length > 0 && Directory.Exists(dir))
+                    candidates.AddRange(Directory.EnumerateFiles(dir, "unins*.exe"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not scan the install folder for an uninstaller: " + ex.Message);
+        }
+        string? uninstaller = candidates.Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(File.Exists);
+        if (uninstaller == null)
+            throw new InvalidOperationException("uninstall.exe was not found in the install folder. Run the PvP Practice uninstaller from Windows Settings > Apps.");
+
+        Process.Start(new ProcessStartInfo(uninstaller) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(uninstaller)! });
+        Log.Info("uninstall.exe started: " + uninstaller);
+        _form.BeginInvoke(new Action(() => _form.Close()));
+        return new { started = true, uninstaller };
+    }
+
+    private object HandleWindowAction(string op)
+    {
+        _form.BeginInvoke(new Action(() =>
+        {
+            switch (op)
+            {
+                case "minimize": _form.WindowState = FormWindowState.Minimized; break;
+                case "maximize": _form.WindowState = _form.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; break;
+                case "close": _form.Close(); break;
+            }
+        }));
+        return new { ok = true };
+    }
+
+    // ------------------------------------------------------------------ json helpers
+
+    private static string GetString(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement v)
+            ? (v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.ToString())
+            : "";
+
+    private static bool GetBool(JsonElement e, string name, bool fallback)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out JsonElement v))
+            return fallback;
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => bool.TryParse(v.GetString(), out bool b) && b,
+            _ => fallback,
+        };
+    }
+
+    private static int GetInt(JsonElement e, string name, int fallback)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out JsonElement v))
+            return fallback;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i))
+            return i;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out int s))
+            return s;
+        return fallback;
+    }
+
+    public void Dispose()
+    {
+        try { _installCts?.Cancel(); } catch { }
+        _google.Dispose();
+        Log.Info("Bridge disposed.");
+    }
+}

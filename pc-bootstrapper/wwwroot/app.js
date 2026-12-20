@@ -1,0 +1,1801 @@
+/* PvP Practice Launcher UI logic. The HTML/CSS layout is locked; this script only fills it with real data from the C# bridge. */
+(function () {
+  'use strict';
+
+  var bridge = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+  var pending = {};
+  var reqSeq = 0;
+
+  var state = {
+    ready: false,
+    installed: false,
+    running: false,
+    installing: false,
+    phase: 'idle',
+    packVersion: '7.5.4',
+    mcVersion: '1.21.11',
+    fabricVersion: '0.20.1',
+    gameDir: '',
+    accounts: [],
+    settings: {
+      ramGb: 4, ramAuto: true, fullscreen: false, resWidth: 1280, resHeight: 720,
+      launchBehavior: 'minimize', simDownloads: 2, customCursor: true, hideCharacter: false,
+      preferredBrowser: 'chrome', selectedBg: 'arena', hasCustomBg: false, tutorialDone: true
+    },
+    mods: [], coreFiles: 0,
+    activeKey: '',
+    activeTab: 'play',
+    rightPrimary: 'leaderboard',
+    rightTab: 'primary',
+    lbFilter: 'overall',
+    lbCache: {},
+    lbPending: {},
+    friendsTab: 'list',
+    friends: [],
+    friendRequests: [],
+    onlyInstalledMods: false,
+    modCategory: 'all',
+    modQuery: '',
+    modSearchTimer: null,
+    modsRequestSeq: 0,
+    launchSeconds: 0,
+    timerHandle: null,
+    runningPhaseLabel: 'Launching...',
+    tourStep: -1,
+    tourDoneSent: false,
+    dropdownOpen: false,
+    dropdownView: 'main',
+    packStep: 'Fetching pc-manifest.json...',
+    packDoneCount: 0,
+    google: null,
+    toastTimer: null
+  };
+
+  // ------------------------------------------------------------------ helpers
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtNum(n) {
+    return Number(n || 0).toLocaleString('en-US');
+  }
+
+  function formatTimer(sec) {
+    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }
+
+  function showToast(msg, isError) {
+    var el = $('toast');
+    if (!el) return;
+    var text = String(msg == null ? '' : msg);
+    $('toastMsg').textContent = text;
+    el.style.borderColor = isError ? 'rgba(229, 57, 79, 0.85)' : 'rgba(229, 57, 79, 0.45)';
+    el.classList.remove('hidden');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { el.classList.add('hidden'); }, isError ? 5200 : 3200);
+  }
+
+  function send(action, data, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      if (!bridge) { reject(new Error('Launcher bridge is not available.')); return; }
+      var reqId = 'r' + (++reqSeq);
+      var timer = setTimeout(function () {
+        if (pending[reqId]) { delete pending[reqId]; reject(new Error('The launcher did not answer in time.')); }
+      }, timeoutMs || 90000);
+      pending[reqId] = {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function (e) { clearTimeout(timer); reject(e); }
+      };
+      bridge.postMessage({ action: action, reqId: reqId, data: data || {} });
+    });
+  }
+
+  function getActiveAccount() {
+    for (var i = 0; i < state.accounts.length; i++) if (state.accounts[i].active) return state.accounts[i];
+    return state.accounts[0] || null;
+  }
+
+  // ------------------------------------------------------------------ skins / capes / skinview3d
+
+  var skinPresets = [
+    { id: 'crimson', name: 'ProtonSir Crimson', tag: 'Default', torso: '#e5394f', accent: '#0b0f19' },
+    { id: 'obsidian', name: 'Obsidian Knight', tag: 'PvP Pack', torso: '#1e2436', accent: '#e5394f' },
+    { id: 'cobalt', name: 'Cobalt Striker', tag: 'PvP Pack', torso: '#2563eb', accent: '#0f172a' },
+    { id: 'emerald', name: 'Emerald Phantom', tag: 'PvP Pack', torso: '#2fc96b', accent: '#064e3b' },
+    { id: 'solar', name: 'Solar Blade', tag: 'Season 1', torso: '#f59e0b', accent: '#451a03' },
+    { id: 'frost', name: 'Frost Wraith', tag: 'PvP Pack', torso: '#38bdf8', accent: '#0c4a6e' }
+  ];
+  var capePresets = [
+    { id: 'obsidian', name: 'Obsidian Crown', tag: 'Season 1', color: '#b8243a', stripe: '#0b0f19' },
+    { id: 'gold', name: 'HT1 Gold', tag: 'Ranked', color: '#f5b942', stripe: '#3b2404' },
+    { id: 'violet', name: 'End Crystal', tag: 'Crystal', color: '#7c3aed', stripe: '#1e1b4b' },
+    { id: 'emerald', name: 'Emerald Rival', tag: 'Friends', color: '#2fc96b', stripe: '#052e16' },
+    { id: 'frost', name: 'Frost Shard', tag: 'Event', color: '#0ea5e9', stripe: '#082f49' },
+    { id: 'none', name: 'No Cape', tag: 'Clean', color: 'transparent', stripe: 'transparent' }
+  ];
+
+  var presetSkinUrls = {};
+  var presetCapeUrls = {};
+  var snapshotCache = {};
+  var snapshotPending = {};
+
+  function makePresetSkinUrl(preset, hair) {
+    var key = preset.id + '|' + (hair || '');
+    if (presetSkinUrls[key]) return presetSkinUrls[key];
+    var c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    var g = c.getContext('2d');
+    g.fillStyle = preset.torso; g.fillRect(0, 0, 64, 64);                 // body + arms
+    g.fillStyle = '#141824'; g.fillRect(0, 16, 16, 16); g.fillRect(16, 48, 16, 16); // legs
+    g.fillStyle = '#c6907a'; g.fillRect(0, 0, 32, 16);                    // head
+    g.fillStyle = hair || '#4b3222';                                      // hair
+    g.fillRect(8, 0, 8, 8); g.fillRect(0, 8, 8, 8); g.fillRect(16, 8, 8, 8); g.fillRect(24, 8, 8, 8); g.fillRect(8, 8, 8, 2);
+    g.fillStyle = '#ffffff'; g.fillRect(9, 11, 2, 1); g.fillRect(13, 11, 2, 1); // eyes
+    g.fillStyle = '#2563eb'; g.fillRect(10, 11, 1, 1); g.fillRect(14, 11, 1, 1);
+    g.fillStyle = preset.accent; g.fillRect(20, 22, 8, 4);               // chest accent
+    g.fillRect(0, 28, 16, 2); g.fillRect(16, 60, 16, 2);                  // shoes
+    g.fillStyle = '#0f121b'; g.fillRect(44, 30, 4, 2); g.fillRect(52, 30, 4, 2); g.fillRect(36, 62, 4, 2); g.fillRect(44, 62, 4, 2);
+    presetSkinUrls[key] = c.toDataURL('image/png');
+    return presetSkinUrls[key];
+  }
+
+  function makeCapeUrl(cape) {
+    if (cape.id === 'none') return null;
+    if (presetCapeUrls[cape.id]) return presetCapeUrls[cape.id];
+    var c = document.createElement('canvas');
+    c.width = 64; c.height = 32;
+    var g = c.getContext('2d');
+    g.fillStyle = cape.color; g.fillRect(1, 1, 10, 16);
+    g.fillStyle = cape.stripe; g.fillRect(3, 3, 6, 3); g.fillRect(4, 8, 4, 6);
+    presetCapeUrls[cape.id] = c.toDataURL('image/png');
+    return presetCapeUrls[cape.id];
+  }
+
+  function skinUrlFor(account, skinId) {
+    var id = skinId || (account ? account.skin : 'crimson') || 'crimson';
+    if (id === 'custom') return account && account.skinUrl ? account.skinUrl : makePresetSkinUrl(skinPresets[0], '');
+    var preset = null;
+    for (var i = 0; i < skinPresets.length; i++) if (skinPresets[i].id === id) preset = skinPresets[i];
+    return makePresetSkinUrl(preset || skinPresets[0], '');
+  }
+
+  function capeUrlFor(account, capeId) {
+    var id = capeId || (account ? account.cape : 'obsidian') || 'obsidian';
+    var cape = null;
+    for (var i = 0; i < capePresets.length; i++) if (capePresets[i].id === id) cape = capePresets[i];
+    return makeCapeUrl(cape || capePresets[0]);
+  }
+
+  // Live WebGL viewer: only the center carousel character uses it.
+  var heroViewer = null;
+  var heroViewerCanvas = null;
+  var heroViewerKey = '';
+
+  function disposeHeroViewer() {
+    if (heroViewer) {
+      try { heroViewer.dispose(); } catch (e) { }
+      heroViewer = null;
+      heroViewerCanvas = null;
+      heroViewerKey = '';
+    }
+  }
+
+  function loadViewerSkinCape(viewer, skinUrl, capeUrl) {
+    try {
+      Promise.resolve(viewer.loadSkin(skinUrl, { model: 'auto-detect' })).catch(function () { });
+      Promise.resolve(capeUrl ? viewer.loadCape(capeUrl) : viewer.loadCape(null)).catch(function () { });
+    } catch (e) { }
+  }
+
+  function ensureHeroViewer(canvas, skinUrl, capeUrl) {
+    var key = skinUrl + '|' + (capeUrl || 'none');
+    if (heroViewer && heroViewerCanvas === canvas && heroViewerKey === key) return;
+    disposeHeroViewer();
+    if (!window.skinview3d) return;
+    try {
+      heroViewer = new skinview3d.SkinViewer({
+        canvas: canvas,
+        width: 200,
+        height: 280,
+        background: null,
+        animation: new skinview3d.IdleAnimation(),
+        zoom: 0.9,
+        fov: 45
+      });
+      heroViewer.autoRotate = false;
+      heroViewer.controls.enableRotate = true;
+      heroViewer.controls.enableZoom = false;
+      heroViewer.controls.enablePan = false;
+      heroViewer.controls.enableDamping = true;
+      // Default camera: ~25 degree tilted 3/4 view, raised front-right.
+      heroViewer.playerObject.rotation.y = -0.42;
+      heroViewer.camera.position.set(16, 18, heroViewer.camera.position.z || 55);
+      heroViewer.controls.update();
+      loadViewerSkinCape(heroViewer, skinUrl, capeUrl);
+      heroViewerCanvas = canvas;
+      heroViewerKey = key;
+    } catch (e) {
+      heroViewer = null;
+      heroViewerCanvas = null;
+      heroViewerKey = '';
+    }
+  }
+
+  // Lightweight cached 3D snapshot for side carousel characters and the Looks preview.
+  function getSnapshot(skinUrl, capeUrl) {
+    var key = skinUrl + '|' + (capeUrl || 'none');
+    if (snapshotCache[key]) return Promise.resolve(snapshotCache[key]);
+    if (snapshotPending[key]) return snapshotPending[key];
+    snapshotPending[key] = new Promise(function (resolve) {
+      if (!window.skinview3d) { resolve(null); return; }
+      try {
+        var canvas = document.createElement('canvas');
+        canvas.width = 220; canvas.height = 300;
+        var v = new skinview3d.SkinViewer({
+          canvas: canvas, width: 220, height: 300, background: null,
+          renderPaused: true, preserveDrawingBuffer: true, enableControls: false, zoom: 0.92
+        });
+        Promise.resolve(v.loadSkin(skinUrl, { model: 'auto-detect' }))
+          .then(function () { return capeUrl ? v.loadCape(capeUrl) : v.loadCape(null); })
+          .catch(function () { })
+          .then(function () {
+            try {
+              v.playerObject.rotation.y = -0.42;
+              v.camera.position.set(14, 18, v.camera.position.z || 55);
+              v.controls.update();
+              v.render();
+              var url = canvas.toDataURL('image/png');
+              snapshotCache[key] = url;
+              try { v.dispose(); } catch (e2) { }
+              resolve(url);
+            } catch (e3) {
+              try { v.dispose(); } catch (e4) { }
+              resolve(null);
+            }
+          });
+      } catch (e) {
+        resolve(null);
+      }
+    }).then(function (url) { delete snapshotPending[key]; return url; });
+    return snapshotPending[key];
+  }
+
+  // ------------------------------------------------------------------ theme / settings DOM
+
+  var presetAmbients = {
+    arena: ['229, 57, 79', '44, 180, 255'],
+    end: ['168, 85, 247', '217, 70, 239'],
+    emerald: ['47, 201, 107', '20, 184, 166'],
+    cobalt: ['56, 189, 248', '37, 99, 235']
+  };
+  var bgBlendMode = 'adaptive';
+
+  function setBgStyleMode(mode) {
+    bgBlendMode = mode;
+    var img = $('heroCustomImg');
+    var tint = $('heroAmbientTint');
+    var bAdaptive = $('bgModeAdaptiveBtn');
+    var bBlend = $('bgModeBlendBtn');
+    if (mode === 'adaptive') {
+      img.classList.remove('opacity-55', 'mix-blend-luminosity');
+      img.classList.add('opacity-85');
+      tint.style.background = 'radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%)';
+      tint.style.mixBlendMode = 'normal';
+      bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
+      bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
+    } else {
+      img.classList.remove('opacity-85');
+      img.classList.add('opacity-55', 'mix-blend-luminosity');
+      tint.style.background = 'radial-gradient(circle at 50% 55%, rgba(var(--ambient-1), 0.28), transparent 65%), linear-gradient(135deg, rgba(var(--ambient-1), 0.20), rgba(var(--ambient-2), 0.14))';
+      tint.style.mixBlendMode = 'soft-light';
+      bBlend.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer';
+      bAdaptive.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
+    }
+  }
+
+  function applyAmbientMood(rgb1, rgb2) {
+    document.documentElement.style.setProperty('--ambient-1', rgb1);
+    document.documentElement.style.setProperty('--ambient-2', rgb2);
+    var s1 = $('ambientSwatch1');
+    var s2 = $('ambientSwatch2');
+    if (s1) s1.style.background = 'rgb(' + rgb1 + ')';
+    if (s2) s2.style.background = 'rgb(' + rgb2 + ')';
+  }
+
+  function applyTheme(themeKey) {
+    var amb = presetAmbients[themeKey] || presetAmbients.arena;
+    applyAmbientMood(amb[0], amb[1]);
+    document.body.classList.toggle('ui-adaptive-tint', themeKey !== 'arena');
+    document.querySelectorAll('.color-theme-card').forEach(function (x) {
+      var on = x.dataset.theme === themeKey;
+      x.classList.toggle('border-[#e5394f]', on);
+      x.classList.toggle('border-[#222c41]', !on);
+    });
+  }
+
+  function setToggleDom(id, on) {
+    var btn = $(id);
+    if (!btn) return;
+    btn.dataset.on = String(!!on);
+    btn.classList.toggle('bg-[#2fc96b]', !!on);
+    btn.classList.toggle('bg-[#222c41]', !on);
+    var thumb = btn.querySelector('.toggle-thumb');
+    if (thumb) thumb.classList.toggle('translate-x-5', !!on);
+  }
+
+  function applySettingsToDom() {
+    var s = state.settings;
+    if ($('ramSlider')) {
+      $('ramSlider').value = String(s.ramGb);
+      $('ramValueLabel').textContent = Number(s.ramGb).toFixed(1) + ' GB';
+    }
+    setToggleDom('toggleFullscreen', s.fullscreen);
+    if ($('resWidth')) $('resWidth').value = s.resWidth;
+    if ($('resHeight')) $('resHeight').value = s.resHeight;
+    if ($('launchBehaviorSelect')) $('launchBehaviorSelect').value = s.launchBehavior;
+    if ($('simDlSlider')) {
+      $('simDlSlider').value = String(s.simDownloads);
+      $('simDlLabel').textContent = String(s.simDownloads);
+    }
+    setToggleDom('toggleCustomCursor', s.customCursor);
+    document.body.classList.toggle('custom-cursor-on', !!s.customCursor);
+    if (!s.customCursor) { var d = $('pvpCursorDot'), h = $('pvpCursorHalo'); if (d) d.style.opacity = '0'; if (h) h.style.opacity = '0'; }
+    setToggleDom('toggleHideChar', s.hideCharacter);
+    if ($('browserSelect')) $('browserSelect').value = s.preferredBrowser;
+    applyTheme(s.selectedBg);
+  }
+
+  // ------------------------------------------------------------------ carousel (skinview3d)
+
+  var carouselNodes = {};
+
+  function renderCharacterCarousel() {
+    var stage = $('charCarouselStage');
+    if (!stage) return;
+    var n = state.accounts.length;
+    var emptyEl = $('carouselEmptyState');
+    if (n === 0) {
+      Object.keys(carouselNodes).forEach(function (id) { carouselNodes[id].remove(); });
+      carouselNodes = {};
+      disposeHeroViewer();
+      if (!emptyEl) {
+        var div = document.createElement('div');
+        div.id = 'carouselEmptyState';
+        div.className = 'absolute inset-0 flex flex-col items-center justify-center text-center p-6';
+        div.innerHTML = '<div class="w-16 h-16 rounded-2xl bg-[#101624] border border-dashed border-[#32415f] flex items-center justify-center mb-3 text-[#8f9bb3]">' +
+          '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></div>' +
+          '<div class="font-display text-xl font-bold text-white">No Account Added Yet</div>' +
+          '<div class="text-xs text-[#8f9bb3] mt-1 max-w-xs">Add a Microsoft or Local Minecraft account to unlock Play.</div>';
+        stage.appendChild(div);
+      }
+      return;
+    }
+    if (emptyEl) emptyEl.remove();
+
+    var activeIdx = 0;
+    for (var ai = 0; ai < state.accounts.length; ai++) if (state.accounts[ai].active) { activeIdx = ai; break; }
+    var stageW = stage.clientWidth || 680;
+    var spread = Math.min(182, Math.max(122, stageW * 0.275));
+
+    var currentIds = {};
+    state.accounts.forEach(function (a) { currentIds[a.id] = true; });
+    Object.keys(carouselNodes).forEach(function (id) {
+      if (!currentIds[id]) { carouselNodes[id].remove(); delete carouselNodes[id]; }
+    });
+
+    state.accounts.forEach(function (acc, idx) {
+      var offset = idx - activeIdx;
+      if (offset > n / 2) offset -= n;
+      if (offset < -n / 2) offset += n;
+
+      var node = carouselNodes[acc.id];
+      if (!node) {
+        node = document.createElement('div');
+        node.className = 'carousel-item cursor-pointer';
+        node.dataset.accId = acc.id;
+        node.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (acc.active) { switchTab('looks'); }
+          else { send('switchAccount', { id: acc.id }).catch(function (err) { showToast(err.message, true); }); }
+        });
+        stage.appendChild(node);
+        carouselNodes[acc.id] = node;
+      }
+
+      var isCenter = offset === 0;
+      var absOff = Math.abs(offset);
+      var skinUrl = isCenter ? skinUrlFor(acc) : skinUrlFor(acc);
+      var capeUrl = capeUrlFor(acc);
+
+      var x = 0, y = 0, sc = 1, op = 1, zi = 30, pe = 'auto';
+      if (isCenter) { x = 0; y = -2; sc = 1; op = 1; zi = 30; }
+      else if (absOff === 1) { x = offset * spread; y = 22; sc = 0.68; op = 0.80; zi = 20; }
+      else if (absOff === 2) { x = Math.sign(offset) * (spread * 1.56); y = 42; sc = 0.46; op = 0.34; zi = 10; }
+      else { x = Math.sign(offset) * (spread * 1.9); y = 50; sc = 0.32; op = 0; zi = 1; pe = 'none'; }
+
+      node.classList.toggle('is-center', isCenter);
+      node.classList.toggle('is-side', !isCenter);
+      node.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y + 'px, 0) scale(' + sc + ')';
+      node.style.opacity = String(op);
+      node.style.zIndex = String(zi);
+      node.style.pointerEvents = pe;
+
+      var pillHtml = isCenter
+        ? '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 hover:bg-[#e5394f] border border-[#e5394f]/65 text-[10px] font-semibold text-white shadow-lg backdrop-blur-sm flex items-center gap-1 transition-colors"><span>&#10024; Skins &amp; Capes</span></span>'
+        : '<span class="char-pop absolute -bottom-2 left-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#0b0f19]/92 border border-[#222c41] text-[10px] font-semibold text-white shadow-lg flex items-center gap-1"><span class="text-[#e5394f]">&#8646;</span> Switch</span>';
+
+      var renderKey = (isCenter ? 'c|' : 's|') + skinUrl + '|' + (capeUrl || 'none') + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0');
+      if (node.dataset.renderKey === renderKey) return;
+      node.dataset.renderKey = renderKey;
+
+      if (isCenter) {
+        node.innerHTML = '<div class="carousel-inner">' +
+          '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span>' +
+          (acc.googleLinked ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-[#f5b942]/20 text-[#f5b942] font-mono">SYNCED</span>' : '') + '</div>' +
+          '<div class="char3d-center" style="width:200px;height:280px"><canvas id="heroSkinCanvas" width="200" height="280" style="display:block;width:200px;height:280px;cursor:grab"></canvas></div>' +
+          pillHtml + '</div>';
+        var canvas = node.querySelector('#heroSkinCanvas');
+        if (canvas) ensureHeroViewer(canvas, skinUrl, capeUrl);
+      } else {
+        node.innerHTML = '<div class="carousel-inner">' +
+          '<div class="px-2.5 py-0.5 rounded-md bg-[#070a12]/80 border border-[#222c41] text-xs font-bold text-white mb-1.5 tracking-wide flex items-center gap-1.5 whitespace-nowrap"><span>' + esc(acc.name) + '</span></div>' +
+          '<div class="char3d-side" style="width:200px;height:280px;display:flex;align-items:center;justify-content:center"><img class="char-snap" width="174" height="238" alt="" style="opacity:0.001" /></div>' +
+          pillHtml + '</div>';
+        var img = node.querySelector('.char-snap');
+        (function (image, sUrl, cUrl) {
+          getSnapshot(sUrl, cUrl).then(function (url) {
+            if (url && image && document.body.contains(image)) { image.src = url; image.style.opacity = '1'; }
+          });
+        })(img, skinUrl, capeUrl);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ home / header / dropdown
+
+  function renderHomeState() {
+    var acc = getActiveAccount();
+    var badge = $('packStatusBadge');
+    var installBtn = $('installPackBtn');
+    var playGroup = $('playReadyGroup');
+    var runningBox = $('runningControlBox');
+    var lockExplore = $('navExploreLock');
+    var lockLooks = $('navLooksLock');
+
+    // Version labels come from the manifest / installed pack.
+    var verSpan = document.querySelector('#heroStage h1 + span');
+    if (verSpan) verSpan.textContent = 'v' + state.packVersion;
+    var heroSub = document.querySelector('#heroStage h1') ? document.querySelector('#heroStage h1').parentElement.parentElement.querySelector('p') : null;
+    if (heroSub) heroSub.innerHTML = 'Minecraft ' + esc(state.mcVersion) + ' &bull; Fabric ' + esc(state.fabricVersion) + ' &bull; 13 MCTiers Modes &bull; Narrator Auto-Off';
+    var packTitle = document.querySelector('#packInstallModal h3');
+    if (packTitle) packTitle.textContent = 'Installing PvP Practice v' + state.packVersion;
+
+    if (!state.installed) {
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#f5b942]"></span> Modpack Not Installed';
+      installBtn.classList.remove('hidden');
+      playGroup.classList.add('hidden');
+      runningBox.classList.add('hidden');
+      lockExplore.classList.remove('hidden');
+      lockLooks.classList.remove('hidden');
+      if (!state.running) { /* keep idle */ }
+    } else if (state.running) {
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#2fc96b] animate-pulse"></span> Game Running';
+      installBtn.classList.add('hidden');
+      playGroup.classList.add('hidden');
+      runningBox.classList.remove('hidden');
+      lockExplore.classList.add('hidden');
+      lockLooks.classList.add('hidden');
+    } else {
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#2fc96b]"></span> Ready (v' + esc(state.packVersion) + ')';
+      installBtn.classList.add('hidden');
+      playGroup.classList.remove('hidden');
+      runningBox.classList.add('hidden');
+      lockExplore.classList.remove('hidden');
+      lockLooks.classList.remove('hidden');
+    }
+
+    // Play button: locked until at least 1 Minecraft account exists (Google is NOT required).
+    var playBtn = $('playGameBtn');
+    if (!acc) {
+      playBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Add Account to Play';
+      playBtn.className = 'px-6 py-3.5 rounded-xl bg-[#141b2c] border border-[#32415f] text-[#8f9bb3] font-bold text-sm flex items-center gap-2 cursor-pointer hover:text-white hover:border-[#e5394f]/60 transition';
+      playBtn.dataset.locked = 'true';
+    } else {
+      playBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg> Play';
+      playBtn.className = 'px-8 py-3.5 rounded-xl btn-crimson font-bold text-base flex items-center gap-2.5 cursor-pointer';
+      playBtn.dataset.locked = 'false';
+    }
+
+    // Active account header
+    var subEl = $('topAccountSub');
+    if (acc) {
+      $('topAccountName').textContent = acc.name;
+      $('topAvatarInitial').textContent = acc.name.charAt(0).toUpperCase();
+      subEl.textContent = acc.googleLinked ? 'Synced with Google' : acc.type.split(' ')[0];
+      subEl.className = acc.googleLinked ? 'text-[10px] font-medium text-[#2fc96b]' : 'text-[10px] text-[#8f9bb3]';
+      $('topSyncDot').className = acc.googleLinked ? 'w-2 h-2 rounded-full bg-[#2fc96b]' : 'w-2 h-2 rounded-full bg-[#f5b942]';
+      $('topSyncDot').title = acc.googleLinked ? 'Linked with Google' : 'Not linked with Google';
+    } else {
+      $('topAccountName').textContent = 'No Account';
+      $('topAvatarInitial').textContent = '+';
+      subEl.textContent = 'Add Account';
+      subEl.className = 'text-[10px] text-[#f5b942]';
+      $('topSyncDot').className = 'w-2 h-2 rounded-full bg-[#e5394f]';
+      $('topSyncDot').title = 'No account';
+    }
+
+    // Character + background
+    var wrap = $('heroCharacterWrap');
+    wrap.classList.toggle('opacity-0', !!state.settings.hideCharacter);
+    wrap.classList.toggle('pointer-events-none', !!state.settings.hideCharacter);
+
+    var stage = $('heroStage');
+    var theme = state.settings.selectedBg || 'arena';
+    stage.classList.remove('scene-arena', 'scene-end', 'scene-emerald', 'scene-cobalt');
+    stage.classList.add('scene-' + theme);
+    var customImg = $('heroCustomImg');
+    if (acc && acc.customBgUrl) {
+      if (customImg.getAttribute('src') !== acc.customBgUrl) customImg.src = acc.customBgUrl;
+      customImg.classList.remove('hidden');
+    } else {
+      customImg.classList.add('hidden');
+      customImg.removeAttribute('src');
+    }
+
+    renderCharacterCarousel();
+    renderRightPanel();
+    renderAccountDropdown();
+  }
+
+  function renderAccountDropdown() {
+    var acc = getActiveAccount();
+    var menu = $('accountDropdownMenu');
+    var mainView = $('ddMainView');
+    var switchView = $('ddSwitchView');
+    var chevron = $('topAccChevron');
+
+    menu.classList.toggle('hidden', !state.dropdownOpen);
+    chevron.style.transform = state.dropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    menu.style.width = state.dropdownView === 'switch' ? '296px' : '272px';
+    mainView.classList.toggle('hidden', state.dropdownView !== 'main');
+    switchView.classList.toggle('hidden', state.dropdownView !== 'switch');
+
+    var ddSub = $('ddAccountSub');
+    if (acc) {
+      $('ddAvatarInitial').textContent = acc.name.charAt(0).toUpperCase();
+      $('ddAccountName').textContent = acc.name;
+      ddSub.textContent = acc.googleLinked ? 'Synced with Google' : acc.type.split(' ')[0];
+      ddSub.className = acc.googleLinked ? 'text-[10px] font-medium text-[#2fc96b] truncate' : 'text-[10px] font-medium text-[#8f9bb3] truncate';
+      $('ddStatsHint').textContent = acc.googleLinked ? 'My Profile & Board' : 'Leaderboard';
+    } else {
+      $('ddAvatarInitial').textContent = '+';
+      $('ddAccountName').textContent = 'No Account';
+      ddSub.textContent = 'Add an account first';
+      ddSub.className = 'text-[10px] font-medium text-[#f5b942] truncate';
+      $('ddStatsHint').textContent = 'Leaderboard';
+    }
+    $('ddAccountsCount').textContent = state.accounts.length + ' saved';
+    $('ddLinkedCount').textContent = state.accounts.filter(function (a) { return a.googleLinked; }).length + ' Synced';
+
+    var list = $('ddAccountsList');
+    list.innerHTML = state.accounts.map(function (a) {
+      return '<button data-dd-acc="' + esc(a.id) + '" class="dd-acc-item w-full p-2 rounded-xl border ' + (a.active ? 'border-[#e5394f]/65 bg-[#141b2c]' : 'border-transparent hover:border-[#32415f] hover:bg-[#141b2c]') + ' flex items-center justify-between gap-2 text-left transition cursor-pointer">' +
+        '<div class="flex items-center gap-2.5 min-w-0"><div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border ' + (a.active ? 'border-[#e5394f]' : 'border-[#222c41]') + ' flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(a.name) + '</div>' +
+        '<div class="text-[10px] ' + (a.googleLinked ? 'text-[#2fc96b]' : 'text-[#8f9bb3]') + ' truncate">' + (a.googleLinked ? 'Synced with Google' : esc(a.type.split(' ')[0])) + '</div></div></div>' +
+        (a.active ? '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/20 text-[#ff6b7d] text-[9px] font-bold uppercase shrink-0">Active</span>' : '<span class="w-2 h-2 rounded-full ' + (a.googleLinked ? 'bg-[#2fc96b]' : 'bg-[#222c41]') + ' shrink-0"></span>') +
+        '</button>';
+    }).join('');
+
+    list.querySelectorAll('.dd-acc-item').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.dropdownOpen = false;
+        state.dropdownView = 'main';
+        send('switchAccount', { id: btn.dataset.ddAcc }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ right panel: leaderboard / profile / friends
+
+  function renderRightPanel() {
+    var acc = getActiveAccount();
+    var lbPanel = $('rightPanelLeaderboard');
+    var profPanel = $('rightPanelProfile');
+    var frPanel = $('rightPanelFriends');
+    var tabBoard = $('rightTabBoard');
+    var tabFriends = $('rightTabFriends');
+    var toggleBtn = $('profileBoardToggleBtn');
+    var toggleText = $('profileBoardToggleText');
+    var mainTitle = $('rightMainTitle');
+
+    if ((!acc || !acc.googleLinked) && state.rightPrimary === 'profile') state.rightPrimary = 'leaderboard';
+
+    lbPanel.classList.add('hidden');
+    profPanel.classList.add('hidden');
+    frPanel.classList.add('hidden');
+
+    if (state.rightTab === 'friends') {
+      frPanel.classList.remove('hidden');
+      renderFriends();
+    } else if (state.rightPrimary === 'profile' && acc && acc.googleLinked) {
+      profPanel.classList.remove('hidden');
+      renderProfile(acc);
+    } else {
+      lbPanel.classList.remove('hidden');
+      renderLeaderboard();
+    }
+
+    var isProfilePrimary = !!(acc && acc.googleLinked && state.rightPrimary === 'profile');
+    mainTitle.textContent = isProfilePrimary ? 'My Profile' : 'Leaderboard';
+
+    if (state.rightTab === 'friends') {
+      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#101624] text-[#8f9bb3] hover:text-white border border-[#222c41] transition cursor-pointer';
+      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#2fc96b]/15 text-[#d8fbe6] border border-[#2fc96b] shadow-[0_0_12px_rgba(47,201,107,0.28)] flex items-center gap-1.5 transition cursor-pointer';
+    } else {
+      tabBoard.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#e5394f]/15 text-white border border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.28)] transition cursor-pointer';
+      tabFriends.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#101624] text-[#8f9bb3] hover:text-white border border-[#222c41] flex items-center gap-1.5 transition cursor-pointer';
+    }
+
+    if (!acc || !acc.googleLinked) {
+      toggleBtn.className = 'px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
+      toggleText.textContent = 'Link Google';
+    } else if (isProfilePrimary) {
+      toggleBtn.className = 'px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
+      toggleText.textContent = 'Leaderboard';
+    } else {
+      toggleBtn.className = 'px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
+      toggleText.textContent = 'My Profile';
+    }
+  }
+
+  function refreshLeaderboard(filter) {
+    filter = filter || state.lbFilter;
+    if (state.lbCache[filter] || state.lbPending[filter]) return;
+    state.lbPending[filter] = true;
+    send('getLeaderboard', { filter: filter }).then(function (data) {
+      state.lbPending[filter] = false;
+      state.lbCache[filter] = data || { status: 'offline', entries: [], my: null };
+      if (filter === state.lbFilter) renderRightPanel();
+      else renderLeaderboard();
+    }).catch(function () {
+      state.lbPending[filter] = false;
+      state.lbCache[filter] = { filter: filter, status: 'offline', entries: [], my: null, season: '' };
+      renderLeaderboard();
+    });
+  }
+
+  function renderLeaderboard() {
+    var data = state.lbCache[state.lbFilter];
+    var container = $('leaderboardRows');
+    var pinnedWrap = $('pinnedMyRankWrap');
+    var pinnedRow = $('pinnedMyRankRow');
+    var pinnedDelta = $('pinnedNextDelta');
+    var footer = $('lbFooterStatus');
+    if (!data) {
+      container.innerHTML = '<div class="text-center py-10 text-xs text-[#8f9bb3]">Loading leaderboard...</div>';
+      pinnedWrap.classList.add('hidden');
+      if (footer) footer.textContent = 'Connecting to pvp-practice.pages.dev...';
+      refreshLeaderboard(state.lbFilter);
+      return;
+    }
+
+    var acc = getActiveAccount();
+    var entries = Array.isArray(data.entries) ? data.entries : [];
+    if (!entries.length) {
+      container.innerHTML = '<div class="text-center py-10 text-xs text-[#8f9bb3]">' +
+        (data.status === 'ok' ? 'No ranked players on this board yet.' : 'The rankings server cannot be reached right now. Try again in a minute.') + '</div>';
+    } else {
+      container.innerHTML = entries.map(function (p) {
+        var isMe = !!(acc && p.name && p.name.toLowerCase() === acc.name.toLowerCase());
+        var color = p.rank === 1 ? '#f5b942' : p.rank === 2 ? '#e2e8f0' : p.rank === 3 ? '#f97316' : '#8f9bb3';
+        return '<div class="px-3 py-2 rounded-xl bg-[#101624] border ' + (isMe ? 'border-[#e5394f]/70 bg-[#161c2e]' : 'border-[#222c41]') + ' flex items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-2.5 min-w-0"><span class="font-display text-sm font-bold w-7 text-center shrink-0" style="color:' + (isMe ? '#e5394f' : color) + '">#' + p.rank + '</span>' +
+          '<div class="w-7 h-7 rounded-lg bg-[#141b2c] border border-[#222c41] flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc((p.name || '?').charAt(0).toUpperCase()) + '</div>' +
+          '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(p.name) + ' ' + (isMe ? '<span class="text-[10px] text-[#2fc96b]">(You)</span>' : '') + '</div>' +
+          '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (p.streak || 0) + 'd streak</div></div></div>' +
+          '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(p.points) + '</span>' +
+          '<span class="px-1.5 py-0.5 rounded bg-[#f5b942]/15 text-[#f5b942] border border-[#f5b942]/30 text-[10px] font-bold">' + esc(p.tier || '-') + '</span></div></div>';
+      }).join('');
+    }
+
+    // Sticky pinned "Your Global Standing" bar when the player's rank is outside Top 10.
+    var my = data.my;
+    if (my && my.rank > 10 && acc) {
+      pinnedWrap.classList.remove('hidden');
+      pinnedDelta.textContent = my.pointsToNext > 0 ? '+' + fmtNum(my.pointsToNext) + ' pts to #' + fmtNum(Math.max(1, my.rank - 1)) : 'Top 10 is within reach';
+      pinnedRow.innerHTML = '<div class="flex items-center gap-2.5 min-w-0">' +
+        '<span class="font-display text-sm font-bold text-[#e5394f] shrink-0">#' + fmtNum(my.rank) + '</span>' +
+        '<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/60 flex items-center justify-center text-xs font-bold text-white shrink-0">' + esc(acc.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + esc(acc.name) + ' <span class="text-[10px] text-[#2fc96b]">(You)</span></div>' +
+        '<div class="text-[10px] text-[#8f9bb3]">&#128293; ' + (my.streak || 0) + 'd streak &bull; ' + (acc.googleLinked ? 'Ranked' : 'Link Google to save') + '</div></div></div>' +
+        '<div class="flex items-center gap-2 shrink-0"><span class="font-mono text-xs font-bold text-white">' + fmtNum(my.points) + '</span>' +
+        '<span class="px-1.5 py-0.5 rounded bg-[#e5394f]/20 text-[#ff6b7d] border border-[#e5394f]/40 text-[10px] font-bold">' + esc(my.tier || '-') + '</span></div>';
+    } else {
+      pinnedWrap.classList.add('hidden');
+    }
+
+    if (footer) {
+      var statusText = data.status === 'ok' ? 'Showing Top 10 \u2022 Cached JSON' : 'Offline \u2022 Cached JSON';
+      footer.innerHTML = esc(statusText) + (data.season ? ' \u2022 ' + esc(data.season) : '');
+    }
+  }
+
+  function renderProfile(acc) {
+    $('profName').textContent = acc.name;
+    $('profAvatar').textContent = acc.name.charAt(0).toUpperCase();
+    var data = state.lbCache[state.lbFilter];
+    var my = data && data.my ? data.my : null;
+    var stats = document.querySelectorAll('#rightPanelProfile .grid.grid-cols-3 .font-display');
+    if (stats.length >= 3) {
+      stats[0].textContent = my && my.rank > 0 ? '#' + fmtNum(my.rank) : '-';
+      stats[1].textContent = my ? fmtNum(my.points) : '-';
+      stats[2].textContent = my ? ('\uD83D\uDD25 ' + (my.streak || 0)) : '-';
+    }
+  }
+
+  function renderFriends() {
+    var box = $('friendsContent');
+    $('reqCountSpan').textContent = state.friendRequests.length;
+    var badge = $('friendsBadge');
+    badge.textContent = state.friendRequests.length;
+    badge.classList.toggle('hidden', state.friendRequests.length === 0);
+
+    if (state.friendsTab === 'list') {
+      box.innerHTML = state.friends.length ? state.friends.map(function (f) {
+        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(f.name) + '</div></div>';
+      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">No friends synced yet.<br>Link with Google to sync Friends &amp; Rivals from pvp-practice.pages.dev.</div>';
+    } else if (state.friendsTab === 'requests') {
+      box.innerHTML = state.friendRequests.length ? state.friendRequests.map(function (r) {
+        return '<div class="p-3 rounded-xl bg-[#101624] border border-[#222c41]"><div class="text-xs font-bold text-white">' + esc(r.name) + '</div></div>';
+      }).join('') : '<div class="text-center py-8 text-xs text-[#8f9bb3]">No pending friend requests.</div>';
+    } else {
+      box.innerHTML = '<div class="text-center py-8 text-xs text-[#8f9bb3]">No rank races yet.</div>';
+    }
+  }
+
+  // ------------------------------------------------------------------ mods
+
+  function renderModrinth() {
+    var q = ($('modSearchInput').value || '').toLowerCase();
+    var grid = $('modrinthGrid');
+    $('installedModCount').textContent = state.mods.filter(function (m) { return m.installed; }).length;
+    var filtered = state.mods.filter(function (m) {
+      if (state.onlyInstalledMods && !m.installed) return false;
+      if (state.modCategory !== 'all' && m.cat !== state.modCategory) return false;
+      if (q && (m.name || '').toLowerCase().indexOf(q) < 0 && (m.desc || '').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center text-xs text-[#8f9bb3]">' +
+        (state.modCategory === 'all' || state.onlyInstalledMods ? 'No mods match this filter. CurseForge and local .jar uploads are not allowed.' : 'Searching Modrinth...') + '</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map(function (m) {
+      return '<div class="pvp-card p-4 flex flex-col justify-between gap-3 hover:border-[#32415f] transition">' +
+        '<div><div class="flex items-start justify-between gap-2"><div><div class="text-sm font-bold text-white">' + esc(m.name) + '</div>' +
+        '<div class="text-[11px] text-[#8f9bb3] mt-0.5">' + esc(m.downloads || '') + (m.downloads ? ' &bull; ' : '') + esc(m.author || '') + '</div></div>' +
+        (m.core ? '<span class="px-2 py-0.5 rounded bg-[#e5394f]/15 text-[#ff6b7d] border border-[#e5394f]/35 text-[10px] font-bold">CORE</span>' : '') +
+        '</div><p class="text-xs text-[#8f9bb3] mt-2 leading-relaxed">' + esc(m.desc || '') + '</p></div>' +
+        '<div class="flex items-center justify-between pt-2.5 border-t border-[#222c41]"><span class="text-[11px] text-[#2fc96b]">Modrinth Verified</span>' +
+        (m.core
+          ? '<span class="px-3 py-1 rounded-lg bg-[#141b2c] text-[#8f9bb3] text-xs font-semibold">Protected</span>'
+          : '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>') +
+        '</div></div>';
+    }).join('');
+
+    grid.querySelectorAll('.toggle-mod-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mod = null;
+        for (var i = 0; i < state.mods.length; i++) if (state.mods[i].id === btn.dataset.modId) mod = state.mods[i];
+        if (!mod) return;
+        btn.disabled = true;
+        if (mod.installed) {
+          send('modrinthRemove', { projectId: mod.id, query: state.modQuery, category: state.modCategory }).then(function (list) {
+            applyModsList(list);
+            showToast('Removed ' + mod.name);
+            renderModrinth();
+          }).catch(function (err) { btn.disabled = false; showToast(err.message, true); });
+        } else {
+          btn.textContent = 'Installing...';
+          send('modrinthInstall', { projectId: mod.id, title: mod.name, category: mod.cat }, 300000).then(function (list) {
+            applyModsList(list);
+            showToast('Installed ' + mod.name + ' from Modrinth');
+            renderModrinth();
+          }).catch(function (err) { btn.disabled = false; renderModrinth(); showToast(err.message, true); });
+        }
+      });
+    });
+  }
+
+  function applyModsList(list) {
+    if (!list) return;
+    state.mods = [].concat(list.core || [], list.extra || [], list.results || []);
+    state.coreFiles = (list.core || []).length;
+  }
+
+  function loadMods() {
+    var seq = ++state.modsRequestSeq;
+    var query = ($('modSearchInput').value || '').trim();
+    state.modQuery = query;
+    send('modsList', { query: query, category: state.modCategory }).then(function (list) {
+      if (seq !== state.modsRequestSeq) return;
+      applyModsList(list);
+      renderModrinth();
+    }).catch(function (err) {
+      if (seq !== state.modsRequestSeq) return;
+      renderModrinth();
+      showToast(err.message, true);
+    });
+  }
+
+  // ------------------------------------------------------------------ looks
+
+  function renderLooks() {
+    var acc = getActiveAccount();
+    var activeSkinId = acc ? (acc.skin || 'crimson') : 'crimson';
+    var activeCapeId = acc ? (acc.cape || 'obsidian') : 'obsidian';
+    var sGrid = $('skinPresetGrid');
+    sGrid.innerHTML = skinPresets.map(function (s) {
+      var on = activeSkinId === s.id;
+      return '<button data-skin="' + s.id + '" class="skin-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
+        '<div class="w-full h-9 rounded-lg mb-2 flex items-end justify-end p-1.5" style="background:linear-gradient(135deg,' + s.torso + ',' + s.accent + ');"><span class="px-1.5 py-0.5 rounded bg-black/55 text-[9px] font-bold text-white/90 uppercase">' + s.tag + '</span></div>' +
+        '<div class="text-xs font-bold text-white truncate">' + s.name + '</div></button>';
+    }).join('');
+    if (acc && acc.skin === 'custom') {
+      sGrid.insertAdjacentHTML('afterbegin', '<button data-skin="custom" class="skin-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)] text-left cursor-pointer transition">' +
+        '<div class="w-full h-9 rounded-lg mb-2 flex items-center justify-center bg-gradient-to-br from-[#9333ea] to-[#1e1b4b] text-white text-xs font-bold">.PNG</div><div class="text-xs font-bold text-white truncate">Uploaded Skin</div></button>');
+    }
+
+    var cGrid = $('capePresetGrid');
+    cGrid.innerHTML = capePresets.map(function (c) {
+      var on = activeCapeId === c.id;
+      return '<button data-cape="' + c.id + '" class="cape-pick-btn p-3.5 rounded-xl bg-[#0b0f19] border-2 ' + (on ? 'border-[#e5394f] shadow-[0_0_12px_rgba(229,57,79,0.22)]' : 'border-[#222c41] hover:border-[#32415f]') + ' text-left cursor-pointer transition">' +
+        '<div class="w-full h-9 rounded-lg mb-2 flex items-end justify-end p-1.5 ' + (c.id === 'none' ? 'border border-dashed border-[#32415f] bg-[#101624]' : '') + '" style="' + (c.id === 'none' ? '' : 'background:linear-gradient(135deg,' + c.color + ',' + c.stripe + ');') + '"><span class="px-1.5 py-0.5 rounded bg-black/55 text-[9px] font-bold text-white/90 uppercase">' + c.tag + '</span></div>' +
+        '<div class="text-xs font-bold text-white truncate">' + c.name + '</div></button>';
+    }).join('');
+
+    var skin = null, cape = null;
+    for (var i = 0; i < skinPresets.length; i++) if (skinPresets[i].id === activeSkinId) skin = skinPresets[i];
+    for (var j = 0; j < capePresets.length; j++) if (capePresets[j].id === activeCapeId) cape = capePresets[j];
+    skin = skin || skinPresets[0];
+    cape = cape || capePresets[0];
+    $('looksActiveSummary').textContent = (activeSkinId === 'custom' ? 'Uploaded Skin' : skin.name) + ' \u2022 ' + cape.name;
+
+    // Looks preview: skinview3d snapshot (cached) so only the center character runs live WebGL.
+    var box = $('looksPreviewBox');
+    var skinUrl = skinUrlFor(acc, activeSkinId);
+    var capeUrl = capeUrlFor(acc, activeCapeId);
+    box.innerHTML = '<div style="width:144px;height:196px;display:flex;align-items:center;justify-content:center"><img id="looksPreviewImg" width="144" height="196" alt="Character preview" style="opacity:0.001" /></div>';
+    getSnapshot(skinUrl, capeUrl).then(function (url) {
+      var img = $('looksPreviewImg');
+      if (img && url) { img.src = url; img.style.opacity = '1'; }
+    });
+
+    sGrid.querySelectorAll('.skin-pick-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        send('setSkinPreset', { accountId: acc.id, skin: b.dataset.skin }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+    cGrid.querySelectorAll('.cape-pick-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+        send('setCape', { accountId: acc.id, cape: b.dataset.cape }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ accounts
+
+  function renderAccounts() {
+    var grid = $('accountsGrid');
+    if (state.accounts.length === 0) {
+      grid.innerHTML = '<div class="col-span-full pvp-card p-8 text-center space-y-2 border-dashed border-[#32415f]">' +
+        '<div class="font-display text-2xl font-bold text-white">No Accounts Yet</div>' +
+        '<p class="text-xs text-[#8f9bb3] max-w-md mx-auto">Click <b>+ Add Account</b> above to sign in with Microsoft or create your first Local Minecraft account. Creating an account immediately unlocks Play.</p></div>';
+      return;
+    }
+    grid.innerHTML = state.accounts.map(function (a) {
+      return '<div class="pvp-card p-4 border-2 ' + (a.active ? 'border-[#e5394f]' : 'border-[#222c41]') + ' flex flex-col justify-between gap-3.5">' +
+        '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3">' +
+        '<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] flex items-center justify-center font-bold text-white">' + esc(a.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div><div class="text-sm font-bold text-white">' + esc(a.name) + '</div><div class="text-[11px] text-[#8f9bb3]">' + esc(a.type) + '</div></div></div>' +
+        (a.googleLinked ? '<span class="px-2 py-0.5 rounded bg-[#2fc96b]/15 text-[#2fc96b] border border-[#2fc96b]/35 text-[10px] font-bold">Google Synced</span>' : '<span class="px-2 py-0.5 rounded bg-[#f5b942]/15 text-[#f5b942] text-[10px] font-bold">Not Linked</span>') +
+        '</div><div class="flex flex-col gap-2">' +
+        '<button data-link-acc="' + esc(a.id) + '" class="link-google-acc-btn w-full py-2 rounded-lg text-xs font-bold cursor-pointer ' + (a.googleLinked ? 'btn-emerald' : 'btn-crimson') + '">' + (a.googleLinked ? '&#10003; Synced to Website (Unlink)' : 'Link with Google (Sync Stats)') + '</button>' +
+        '<button data-select-acc="' + esc(a.id) + '" class="select-acc-btn w-full py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">' + (a.active ? 'Currently Active' : 'Switch to Account') + '</button>' +
+        '</div></div>';
+    }).join('');
+
+    grid.querySelectorAll('.select-acc-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        send('switchAccount', { id: b.dataset.selectAcc }).then(function () {
+          var acc = getActiveAccount();
+          showToast('Active account switched to ' + (acc ? acc.name : ''));
+        }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+    grid.querySelectorAll('.link-google-acc-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var acc = null;
+        for (var i = 0; i < state.accounts.length; i++) if (state.accounts[i].id === b.dataset.linkAcc) acc = state.accounts[i];
+        if (!acc) return;
+        if (!acc.googleLinked) openGoogleModal(acc);
+        else {
+          send('unlinkGoogle', { id: acc.id }).then(function () { showToast('Unlinked Google from "' + acc.name + '".'); }).catch(function (err) { showToast(err.message, true); });
+        }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ tabs and tour
+
+  function switchTab(tabName, fromTour) {
+    if ((tabName === 'explore' || tabName === 'looks') && !state.installed) {
+      showToast('Install the modpack first to unlock Mods & Looks.');
+      return;
+    }
+    state.activeTab = tabName;
+    document.querySelectorAll('.tab-view').forEach(function (s) { s.classList.add('hidden'); });
+    var el = $('tab-' + tabName);
+    if (el) el.classList.remove('hidden');
+    document.querySelectorAll('.top-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tabName); });
+    if (tabName === 'explore') { renderModrinth(); loadMods(); }
+    if (tabName === 'looks') renderLooks();
+    if (tabName === 'accounts') renderAccounts();
+    if (tabName === 'play') {
+      renderHomeState();
+      if (!state.lbCache[state.lbFilter]) refreshLeaderboard(state.lbFilter);
+    }
+    if (tabName === 'customize') renderCustomizeTab();
+    if (!fromTour && state.tourStep >= 0) {
+      var step = tourSteps[state.tourStep];
+      if (step && step.requireTab === tabName) setTimeout(renderTourStep, 200);
+      else clearSpotlight();
+    }
+  }
+
+  var tourSteps = [
+    { targetId: 'installPackBtn', requireTab: 'play', title: '1. Install PvP Practice Modpack', desc: 'Click the highlighted Install Modpack button to download all verified mods & auto-disable the Narrator screen.' },
+    { targetId: 'navAccounts', requireTab: 'play', title: '2. Open Accounts (Required)', desc: 'Before linking Google or playing, you must add a Minecraft account. Click Accounts in the top bar.' },
+    { targetId: 'openAddAccountModalBtn', requireTab: 'accounts', title: '3. Add Your Account (Required)', desc: 'Click + Add Account and choose Microsoft Account or create a Local Account. Complete this step to continue.' },
+    { targetId: 'profileBoardToggleBtn', requireTab: 'play', title: '4. Link Account with Google', desc: 'Now click Link Google to sync your new account with pvp-practice.pages.dev and unlock Ranked & My Profile.' },
+    { targetId: 'navExplore', requireTab: 'play', title: '5. Explore Modrinth Mods', desc: 'Click Mods to see your protected CORE mods and where you can add extra Modrinth-verified mods.' },
+    { targetId: 'navLooks', requireTab: 'explore', title: '6. Skins, Capes & Upload', desc: 'Click Looks to preview all Skins & Capes and see where you can optionally upload your own .png skin.' },
+    { targetId: 'playGameBtn', requireTab: 'play', title: '7. Ready to Play!', desc: 'Setup complete! Click Play anytime to launch PvP Practice with the live session timer.' }
+  ];
+
+  var elevatedEl = null;
+
+  function clearSpotlight() {
+    if (elevatedEl) { elevatedEl.classList.remove('tour-elevated'); elevatedEl = null; }
+    var ring = $('tourHighlightRing');
+    var callout = $('tourCallout');
+    if (ring) ring.classList.add('hidden');
+    if (callout) callout.classList.add('hidden');
+  }
+
+  function spotlightElement(target, badgeText, title, desc) {
+    clearSpotlight();
+    if (!target) return;
+    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
+    setTimeout(function () {
+      var rect = target.getBoundingClientRect();
+      var pad = 6;
+      var ring = $('tourHighlightRing');
+      ring.style.top = (rect.top - pad) + 'px';
+      ring.style.left = (rect.left - pad) + 'px';
+      ring.style.width = (rect.width + pad * 2) + 'px';
+      ring.style.height = (rect.height + pad * 2) + 'px';
+      ring.classList.remove('hidden');
+      target.classList.add('tour-elevated');
+      elevatedEl = target;
+      $('tourStepBadge').textContent = badgeText;
+      $('tourTitle').textContent = title;
+      $('tourDesc').textContent = desc;
+      $('tourSkipBtn').classList.remove('hidden');
+      $('tourNextFallback').classList.add('hidden');
+      var cw = 295;
+      var left = rect.left;
+      if (left + cw > window.innerWidth - 16) left = window.innerWidth - cw - 16;
+      if (left < 16) left = 16;
+      var top = rect.bottom + 16;
+      if (top + 185 > window.innerHeight) top = Math.max(16, rect.top - 185);
+      var callout = $('tourCallout');
+      callout.style.left = left + 'px';
+      callout.style.top = top + 'px';
+      callout.classList.remove('hidden');
+    }, 120);
+  }
+
+  function renderTourStep() {
+    clearSpotlight();
+    if (state.tourStep < 0 || state.tourStep >= tourSteps.length) {
+      state.tourStep = -1;
+      return;
+    }
+    var step = tourSteps[state.tourStep];
+    if (step.requireTab && state.activeTab !== step.requireTab) return;
+    var target = $(step.targetId);
+    if (!target || target.offsetParent === null) {
+      // Skip steps whose button is not visible in the current state.
+      state.tourStep++;
+      renderTourStep();
+      return;
+    }
+    spotlightElement(target, 'STEP ' + (state.tourStep + 1) + ' OF ' + tourSteps.length, step.title, step.desc);
+  }
+
+  function startInteractiveTour() {
+    state.tourStep = 0;
+    switchTab('play', true);
+    setTimeout(renderTourStep, 150);
+  }
+
+  function endTour() {
+    clearSpotlight();
+    state.tourStep = -1;
+    if (!state.tourDoneSent) {
+      state.tourDoneSent = true;
+      send('setSetting', { key: 'tutorialDone', value: true }).catch(function () { });
+    }
+  }
+
+  function advanceTourIfAt(stepIdx) {
+    if (state.tourStep !== stepIdx) return;
+    state.tourStep++;
+    if (state.tourStep >= tourSteps.length) {
+      endTour();
+      showToast('Tutorial complete! You are ready to play.');
+    } else {
+      setTimeout(renderTourStep, 300);
+    }
+  }
+
+  function renderCustomizeTab() {
+    var acc = getActiveAccount();
+    var hasBg = !!(acc && acc.customBgUrl);
+    var thumb = $('customBgThumb');
+    var removeBtn = $('removeCustomBgBtn');
+    if (hasBg) {
+      thumb.src = acc.customBgUrl;
+      thumb.classList.remove('hidden');
+      removeBtn.classList.remove('hidden');
+      $('customBgLabelText').textContent = 'Change Custom Image';
+      $('customBgCard').classList.add('border-[#e5394f]');
+      $('defaultArenaImgBtn').classList.remove('border-[#e5394f]');
+    } else {
+      thumb.classList.add('hidden');
+      thumb.removeAttribute('src');
+      removeBtn.classList.add('hidden');
+      $('customBgLabelText').textContent = 'Upload Custom Image';
+    }
+  }
+
+  // ------------------------------------------------------------------ Google link modal
+
+  function openGoogleModal(acc) {
+    if (!acc) { showToast('Add a Minecraft account first before linking Google!', true); switchTab('accounts'); return; }
+    $('gLinkAccName').textContent = acc.name;
+    $('googleOauthUrlInput').value = 'Preparing sign-in link...';
+    $('openBrowserGoogleLabel').textContent = 'Open & Sign In';
+    $('openBrowserGoogleBtn').disabled = true;
+    if (state.tourStep === 3) clearSpotlight();
+    $('googleLinkModal').classList.remove('hidden');
+    send('googleBegin', { id: acc.id }, 60000).then(function (res) {
+      state.google = res;
+      $('googleOauthUrlInput').value = res.url;
+      $('openBrowserGoogleLabel').textContent = 'Open in ' + res.browser + ' & Sign In';
+      $('openBrowserGoogleBtn').disabled = false;
+    }).catch(function (err) {
+      state.google = null;
+      $('googleOauthUrlInput').value = 'Could not create the sign-in link.';
+      $('openBrowserGoogleLabel').textContent = 'Try Again';
+      $('openBrowserGoogleBtn').disabled = false;
+      showToast(err.message, true);
+    });
+  }
+
+  function closeGoogleModal() {
+    $('googleLinkModal').classList.add('hidden');
+    if (state.google) {
+      send('googleCancel').catch(function () { });
+      state.google = null;
+    }
+  }
+
+  function updateTimerDom() {
+    var t = $('sessionTimerText');
+    if (t) t.textContent = formatTimer(state.launchSeconds);
+    var l = $('runningPhaseLabel');
+    if (l) l.textContent = state.runningPhaseLabel;
+  }
+
+  function startLocalRun() {
+    state.running = true;
+    state.phase = 'launching';
+    state.runningPhaseLabel = 'Launching...';
+    state.launchSeconds = 0;
+    clearInterval(state.timerHandle);
+    state.timerHandle = setInterval(function () {
+      state.launchSeconds++;
+      updateTimerDom();
+    }, 1000);
+    updateTimerDom();
+    renderHomeState();
+  }
+
+  function stopLocalRun(phase) {
+    clearInterval(state.timerHandle);
+    state.timerHandle = null;
+    state.running = false;
+    state.phase = phase || 'idle';
+    state.runningPhaseLabel = 'Launching...';
+    state.launchSeconds = 0;
+    updateTimerDom();
+    renderHomeState();
+  }
+
+  // ------------------------------------------------------------------ bridge events
+
+  function applyState(s) {
+    if (!s || typeof s !== 'object') return;
+    var prevActive = getActiveAccount();
+    var prevKey = prevActive ? prevActive.id + '|' + prevActive.name + '|' + (prevActive.googleLinked ? '1' : '0') : '';
+    state.installed = !!s.installed;
+    state.installing = !!s.installing;
+    state.phase = s.phase || state.phase || 'idle';
+    if (state.phase === 'launching' || state.phase === 'running') state.running = true;
+    else if (state.phase === 'stopped' || state.phase === 'idle') state.running = false;
+    state.packVersion = s.packVersion || state.packVersion;
+    state.mcVersion = s.mcVersion || state.mcVersion;
+    state.fabricVersion = s.fabricVersion || state.fabricVersion;
+    state.gameDir = s.gameDir || state.gameDir;
+    state.accounts = Array.isArray(s.accounts) ? s.accounts : [];
+    state.settings = Object.assign({}, state.settings, s.settings || {});
+    state.mods = Array.isArray(s.mods) ? s.mods : state.mods;
+    state.coreFiles = s.coreFiles || 0;
+
+    var acc = getActiveAccount();
+    var key = acc ? acc.id + '|' + acc.name + '|' + (acc.googleLinked ? '1' : '0') : '';
+    if (key !== state.activeKey) {
+      state.activeKey = key;
+      state.lbCache = {};
+      state.lbPending = {};
+      if (state.activeTab === 'play' || state.ready) refreshLeaderboard(state.lbFilter);
+    }
+    state.activeKey = key;
+
+    applySettingsToDom();
+    if (!state.running && state.phase !== 'stopped' && state.phase !== 'launching') updateTimerDom();
+    renderHomeState();
+    renderFriends();
+    if (state.activeTab === 'accounts') renderAccounts();
+    if (state.activeTab === 'explore') renderModrinth();
+    if (state.activeTab === 'looks') renderLooks();
+
+    if (!state.ready) {
+      state.ready = true;
+      if (window.__pvpTest) window.__pvpTest.ready = true;
+      if (!state.settings.tutorialDone && state.accounts.length === 0) {
+        setTimeout(function () { if (state.ready && state.tourStep < 0) startInteractiveTour(); }, 600);
+      }
+    }
+  }
+
+  function renderPackProgress(data) {
+    state.packStep = data.stepLabel || state.packStep;
+    var pct = Math.max(0, Math.min(100, Math.round(data.pct || 0)));
+    $('packStepLabel').textContent = state.packStep;
+    $('packPctLabel').textContent = pct + '%';
+    $('packProgressBar').style.width = pct + '%';
+    if (data.total > 0) $('packFileCount').textContent = data.fileCount + ' / ' + data.total + ' mods';
+    else $('packFileCount').textContent = '';
+  }
+
+  function handleEvent(name, data) {
+    data = data || {};
+    switch (name) {
+      case 'state':
+        applyState(data);
+        break;
+      case 'toast':
+        showToast(data.message, !!data.error);
+        break;
+      case 'packProgress':
+        renderPackProgress(data);
+        break;
+      case 'packDone':
+        state.packDoneCount++;
+        state.installed = true;
+        state.installing = false;
+        $('packInstallModal').classList.add('hidden');
+        showToast(data.skipped ? 'PvP Practice v' + state.packVersion + ' is already up to date.' : 'PvP Practice v' + (data.packVersion || state.packVersion) + ' installed! Mods, Looks & Play unlocked.');
+        advanceTourIfAt(0);
+        break;
+      case 'packFailed':
+        state.installing = false;
+        $('packInstallModal').classList.add('hidden');
+        showToast(data.message || 'Install failed.', true);
+        break;
+      case 'gamePhase':
+        state.phase = data.phase || state.phase;
+        if (data.phase === 'running') {
+          state.running = true;
+          state.runningPhaseLabel = 'Running';
+          updateTimerDom();
+        } else if (data.phase === 'launching') {
+          state.running = true;
+          state.runningPhaseLabel = 'Launching...';
+          updateTimerDom();
+        } else if (data.phase === 'stopped') {
+          stopLocalRun('stopped');
+        }
+        break;
+      case 'gameExited':
+        state.phase = data.stopped ? 'stopped' : 'idle';
+        if (!data.stopped) {
+          if (data.exitCode && data.exitCode !== 0) showToast('Minecraft closed with exit code ' + data.exitCode + '.', true);
+          else showToast('Minecraft closed. Launcher restored.');
+        }
+        stopLocalRun(data.stopped ? 'stopped' : 'idle');
+        break;
+      case 'repairProgress':
+        if (data.stepLabel) showToast(data.stepLabel);
+        break;
+      case 'googleResult':
+        $('googleLinkModal').classList.add('hidden');
+        if (data.ok) {
+          $('googleOauthUrlInput').value = '';
+          state.google = null;
+          showToast('Linked with Google' + (data.email ? ' (' + data.email + ')' : '') + '!');
+          state.lbCache = {};
+          state.lbPending = {};
+          refreshLeaderboard(state.lbFilter);
+          advanceTourIfAt(3);
+        } else {
+          showToast(data.error || 'Google sign-in failed.', true);
+        }
+        break;
+    }
+  }
+
+  function onBridgeMessage(ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'reply') {
+      var p = pending[msg.reqId];
+      if (!p) return;
+      delete pending[msg.reqId];
+      if (msg.ok) p.resolve(msg.data);
+      else p.reject(new Error(msg.error || 'Launcher error'));
+    } else if (msg.type === 'event') {
+      handleEvent(msg.name, msg.data);
+    }
+  }
+
+  // ------------------------------------------------------------------ event wiring
+
+  function bind(id, event, fn) {
+    var el = $(id);
+    if (el) el.addEventListener(event, fn);
+  }
+
+  function bindToggle(id, cb) {
+    var btn = $(id);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var next = btn.dataset.on !== 'true';
+      setToggleDom(id, next);
+      if (cb) cb(next);
+    });
+  }
+
+  function wireEvents() {
+    document.querySelectorAll('.top-tab').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
+    bind('brandHomeBtn', 'click', function () { switchTab('play'); });
+    document.querySelectorAll('.open-site-link').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        send('openUrl', { url: 'https://pvp-practice.pages.dev/' }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+
+    // Install modpack
+    bind('installPackBtn', 'click', function () {
+      if (state.installing) return;
+      state.installing = true;
+      state.packStep = 'Fetching pc-manifest.json...';
+      $('packStepLabel').textContent = state.packStep;
+      $('packPctLabel').textContent = '0%';
+      $('packProgressBar').style.width = '0%';
+      $('packFileCount').textContent = '';
+      $('packInstallModal').classList.remove('hidden');
+      send('installPack', {}, 30 * 60 * 1000).catch(function (err) {
+        state.installing = false;
+        $('packInstallModal').classList.add('hidden');
+        showToast(err.message, true);
+      });
+    });
+
+    // Play / Stop
+    bind('playGameBtn', 'click', function () {
+      var acc = getActiveAccount();
+      if (!acc) {
+        showToast('Add a Microsoft or Local account first to unlock Play!', true);
+        switchTab('accounts');
+        return;
+      }
+      if (!state.installed) { showToast('Install the modpack first.', true); return; }
+      if (state.running || state.installing) return;
+      startLocalRun();
+      advanceTourIfAt(6);
+      showToast(state.settings.launchBehavior === 'minimize' ? 'Launching Minecraft... Launcher will auto-hide & restore on exit.' : 'Launching Minecraft...');
+      send('play', {}, 15 * 60 * 1000).catch(function (err) {
+        stopLocalRun('idle');
+        showToast(err.message, true);
+      });
+    });
+
+    bind('stopGameBtn', 'click', function () {
+      send('stopGame', {}, 30000).then(function () {
+        showToast('Minecraft process terminated (End Task). Launcher restored.');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+
+    // Right panel tabs + toggles
+    bind('rightTabBoard', 'click', function () { if (state.rightTab === 'primary') return; state.rightTab = 'primary'; renderRightPanel(); });
+    bind('rightTabFriends', 'click', function () { if (state.rightTab === 'friends') return; state.rightTab = 'friends'; renderRightPanel(); });
+    bind('profileBoardToggleBtn', 'click', function () {
+      var acc = getActiveAccount();
+      if (!acc) { showToast('Add a Minecraft account first!', true); switchTab('accounts'); return; }
+      if (!acc.googleLinked) { openGoogleModal(acc); return; }
+      state.rightPrimary = state.rightPrimary === 'profile' ? 'leaderboard' : 'profile';
+      state.rightTab = 'primary';
+      renderRightPanel();
+    });
+
+    document.querySelectorAll('.lb-seg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.lbFilter = btn.dataset.lb;
+        document.querySelectorAll('.lb-seg-btn').forEach(function (b) {
+          b.className = b === btn ? 'lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-[#141b2c] text-white cursor-pointer' : 'lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
+        });
+        renderLeaderboard();
+        refreshLeaderboard(state.lbFilter);
+      });
+    });
+    document.querySelectorAll('.demo-rank-btn').forEach(function (btn) {
+      if (btn.parentElement) btn.parentElement.style.display = 'none';
+    });
+    document.querySelectorAll('.fr-seg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.friendsTab = btn.dataset.ftab;
+        document.querySelectorAll('.fr-seg-btn').forEach(function (b) {
+          b.className = b === btn ? 'fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold bg-[#141b2c] text-white cursor-pointer' : 'fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer';
+        });
+        renderFriends();
+      });
+    });
+    bind('sendFriendReqBtn', 'click', function () {
+      var inp = $('addFriendInput');
+      var name = (inp.value || '').trim();
+      if (!name) return;
+      var acc = getActiveAccount();
+      if (!acc || !acc.googleLinked) { showToast('Link this account with Google first to add friends.', true); return; }
+      inp.value = '';
+      showToast('Friends are managed on pvp-practice.pages.dev. Add ' + name + ' there.');
+    });
+
+    // Google modal
+    bind('copyLoginLinkBtn', 'click', function () {
+      var input = $('googleOauthUrlInput');
+      var url = input.value;
+      if (!url || !state.google) { showToast('The sign-in link is not ready yet.', true); return; }
+      function done() { showToast('Login link copied! Paste it in any browser to sign in.'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done).catch(fallback);
+      else fallback();
+      function fallback() {
+        try { input.focus(); input.select(); document.execCommand('copy'); done(); } catch (e) { showToast('Select the link and copy it manually.', true); }
+      }
+    });
+    bind('openBrowserGoogleBtn', 'click', function () {
+      if (!state.google) return;
+      send('googleOpenBrowser').then(function (res) {
+        $('openBrowserGoogleLabel').textContent = 'Waiting for Google sign-in in ' + res.browser + '...';
+        showToast('Opened ' + res.browser + '. Finish signing in, then return here.');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('skipGoogleModalBtn', 'click', function () { closeGoogleModal(); advanceTourIfAt(3); });
+    bind('closeGoogleModalBtn', 'click', function () { closeGoogleModal(); advanceTourIfAt(3); });
+
+    // Account dropdown
+    bind('openAccountsBtn', 'click', function (e) {
+      e.stopPropagation();
+      state.dropdownOpen = !state.dropdownOpen;
+      if (state.dropdownOpen) state.dropdownView = 'main';
+      renderAccountDropdown();
+    });
+    bind('ddSwitchBtn', 'click', function (e) { e.stopPropagation(); state.dropdownView = 'switch'; renderAccountDropdown(); });
+    bind('ddBackToMainBtn', 'click', function (e) { e.stopPropagation(); state.dropdownView = 'main'; renderAccountDropdown(); });
+    bind('ddStatsBtn', 'click', function (e) {
+      e.stopPropagation();
+      state.dropdownOpen = false;
+      state.dropdownView = 'main';
+      var acc = getActiveAccount();
+      state.rightPrimary = (acc && acc.googleLinked) ? 'profile' : 'leaderboard';
+      state.rightTab = 'primary';
+      switchTab('play');
+    });
+    bind('ddAccountsBtn', 'click', function (e) {
+      e.stopPropagation();
+      state.dropdownOpen = false;
+      state.dropdownView = 'main';
+      renderAccountDropdown();
+      switchTab('accounts');
+    });
+    bind('ddManageAccountsBtn', 'click', function (e) {
+      e.stopPropagation();
+      state.dropdownOpen = false;
+      state.dropdownView = 'main';
+      renderAccountDropdown();
+      switchTab('accounts');
+    });
+    document.addEventListener('click', function (e) {
+      if (state.dropdownOpen && !$('accountDropdownWrap').contains(e.target)) {
+        state.dropdownOpen = false;
+        state.dropdownView = 'main';
+        renderAccountDropdown();
+      }
+    });
+    bind('closeAccountsBtn', 'click', function () { switchTab('play'); });
+
+    // Customize background
+    document.querySelectorAll('.color-theme-card').forEach(function (c) {
+      c.addEventListener('click', function () {
+        if (c.dataset.theme === 'auto') {
+          showToast('Auto Match follows the colors of an uploaded image. Pick a color to set it yourself.');
+          return;
+        }
+        send('setSetting', { key: 'selectedBg', value: c.dataset.theme }).then(function () {
+          showToast('Updated launcher ambient color (your background image stays intact).');
+        }).catch(function (err) { showToast(err.message, true); });
+      });
+    });
+    bind('bgModeAdaptiveBtn', 'click', function () { setBgStyleMode('adaptive'); showToast('Image set to True Colors'); });
+    bind('bgModeBlendBtn', 'click', function () { setBgStyleMode('blend'); showToast('Image set to Blended Monochrome (tinted by your chosen color)'); });
+    bind('defaultArenaImgBtn', 'click', function () {
+      send('clearBg').then(function () { showToast('Restored Default Obsidian Arena background.'); }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('removeCustomBgBtn', 'click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      send('clearBg').then(function () { showToast('Custom background removed.'); }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('customBgUpload', 'change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) { showToast('Image is too big (max 15 MB).', true); return; }
+      if (!getActiveAccount()) { showToast('Add a Minecraft account first.', true); return; }
+      var r = new FileReader();
+      r.onload = function () {
+        send('uploadBg', { dataUrl: r.result }, 60000).then(function () {
+          showToast('Custom image applied! Your ambient color stays as you set it.');
+        }).catch(function (err) { showToast(err.message, true); });
+      };
+      r.readAsDataURL(f);
+      e.target.value = '';
+    });
+
+    // Mods tab
+    bind('modSearchInput', 'input', function () {
+      clearTimeout(state.modSearchTimer);
+      state.modSearchTimer = setTimeout(loadMods, 450);
+    });
+    bind('filterInstalledBtn', 'click', function () { state.onlyInstalledMods = !state.onlyInstalledMods; renderModrinth(); });
+    document.querySelectorAll('.mod-cat-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.modCategory = btn.dataset.cat;
+        document.querySelectorAll('.mod-cat-btn').forEach(function (b) {
+          b.className = b === btn ? 'mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer' : 'mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer';
+        });
+        renderModrinth();
+        loadMods();
+      });
+    });
+
+    // Looks tab
+    bind('skinUploadInput', 'change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var acc = getActiveAccount();
+      if (!acc) { showToast('Add a Minecraft account first.', true); return; }
+      if (!/\.png$/i.test(file.name)) { showToast('Skin must be a .png file.', true); return; }
+      var r = new FileReader();
+      r.onload = function () {
+        send('uploadSkin', { accountId: acc.id, dataUrl: r.result }, 60000).then(function () {
+          showToast('Custom skin applied to ' + acc.name + '!');
+        }).catch(function (err) { showToast(err.message, true); });
+      };
+      r.readAsDataURL(file);
+      e.target.value = '';
+    });
+    bind('looksBackPlayBtn', 'click', function () { switchTab('play'); });
+
+    // Add Account modal
+    bind('openAddAccountModalBtn', 'click', function () {
+      if (state.tourStep === 2) clearSpotlight();
+      $('addAccountModal').classList.remove('hidden');
+    });
+    bind('closeAddAccModal', 'click', function () {
+      $('addAccountModal').classList.add('hidden');
+      if (state.tourStep === 2) { showToast('Please add a Microsoft or Local account to continue the setup.'); renderTourStep(); }
+    });
+    bind('addMsAccountBtn', 'click', function () {
+      var btn = $('addMsAccountBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Waiting for Microsoft sign-in...';
+      showToast('Opening Microsoft sign-in. Finish in the window that opens.');
+      send('addMicrosoftAccount', {}, 10 * 60 * 1000).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = 'Sign in with Microsoft';
+        $('addAccountModal').classList.add('hidden');
+        showToast('Microsoft Account added: ' + (res && res.added ? res.added : ''));
+        if (state.tourStep === 2) { switchTab('play', true); advanceTourIfAt(2); }
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Sign in with Microsoft';
+        showToast(err.message, true);
+      });
+    });
+    bind('addLocalAccountBtn', 'click', function () {
+      var val = ($('newLocalUsername').value || '').trim();
+      if (!/^[a-zA-Z0-9_]{3,16}$/.test(val)) { showToast('Username must be 3-16 letters/numbers/underscores.', true); return; }
+      send('addLocalAccount', { name: val }).then(function () {
+        $('newLocalUsername').value = '';
+        $('addAccountModal').classList.add('hidden');
+        showToast('Local account "' + val + '" created! Click "Link with Google" on its card to sync.');
+        if (state.tourStep === 2) { switchTab('play', true); advanceTourIfAt(2); }
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+
+    // Settings
+    bindToggle('toggleFullscreen', function (v) {
+      send('setSetting', { key: 'fullscreen', value: v }).catch(function (err) { showToast(err.message, true); });
+      showToast(v ? 'Minecraft will launch in Fullscreen.' : 'Windowed resolution enabled.');
+    });
+    bindToggle('toggleHideChar', function (v) {
+      state.settings.hideCharacter = v;
+      renderHomeState();
+      send('setSetting', { key: 'hideCharacter', value: v }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('ramSlider', 'input', function (e) {
+      state.settings.ramGb = Number(e.target.value);
+      $('ramValueLabel').textContent = Number(e.target.value).toFixed(1) + ' GB';
+    });
+    bind('ramSlider', 'change', function (e) {
+      send('setSetting', { key: 'ramGb', value: Number(e.target.value) }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('simDlSlider', 'input', function (e) {
+      state.settings.simDownloads = Number(e.target.value);
+      $('simDlLabel').textContent = String(e.target.value);
+    });
+    bind('simDlSlider', 'change', function (e) {
+      send('setSetting', { key: 'simDownloads', value: Number(e.target.value) }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('launchBehaviorSelect', 'change', function (e) {
+      state.settings.launchBehavior = e.target.value;
+      send('setSetting', { key: 'launchBehavior', value: e.target.value }).then(function () { showToast('Launch behavior updated.'); }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('browserSelect', 'change', function (e) {
+      state.settings.preferredBrowser = e.target.value;
+      send('setSetting', { key: 'preferredBrowser', value: e.target.value }).then(function () { showToast('OAuth browser set to ' + e.target.value.toUpperCase()); }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('resWidth', 'change', function (e) {
+      send('setSetting', { key: 'resWidth', value: Number(e.target.value) || 1280 }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('resHeight', 'change', function (e) {
+      send('setSetting', { key: 'resHeight', value: Number(e.target.value) || 720 }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('toggleCustomCursor', 'click', function () {
+      state.settings.customCursor = !state.settings.customCursor;
+      setToggleDom('toggleCustomCursor', state.settings.customCursor);
+      document.body.classList.toggle('custom-cursor-on', state.settings.customCursor);
+      if (!state.settings.customCursor) {
+        $('pvpCursorDot').style.opacity = '0';
+        $('pvpCursorHalo').style.opacity = '0';
+        document.querySelectorAll('.pvp-cursor-spark').forEach(function (s) { s.style.opacity = '0'; });
+      }
+      send('setSetting', { key: 'customCursor', value: state.settings.customCursor }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('sendDiagBtn', 'click', function () {
+      var btn = $('sendDiagBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      showToast('Collecting redacted logs, Java and system info...');
+      send('sendDiag', {}, 120000).then(function (res) {
+        showToast('Diagnostic report saved: ' + res.path);
+      }).catch(function (err) { showToast(err.message, true); }).finally(function () { btn.disabled = false; });
+    });
+    bind('checkRepairBtn', 'click', function () {
+      $('checkRepairBtn').disabled = true;
+      showToast('Checking core mod hashes...');
+      send('checkRepair', {}, 15 * 60 * 1000).then(function (report) {
+        showToast(report && report.message ? report.message : 'Mod health check finished.');
+      }).catch(function (err) { showToast(err.message, true); }).finally(function () { $('checkRepairBtn').disabled = false; });
+    });
+    bind('undoRepairBtn', 'click', function () {
+      send('undoRepair').then(function (res) {
+        showToast('Restored ' + res.restored + ' files from the last repair backup.');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('testJavaBtn', 'click', function () {
+      showToast('Testing Java 21 runtime...');
+      send('testJava', {}, 40000).then(function (res) {
+        var first = String(res.output || '').split('\n')[0];
+        if (res.exitCode === 0) showToast('Java OK: ' + first);
+        else showToast('Java test failed (exit ' + res.exitCode + '): ' + first, true);
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('clearDataBtn', 'click', function () {
+      send('clearData', {}, 120000).then(function (res) {
+        state.lbCache = {};
+        showToast(res && res.message ? res.message : 'Local cache cleared.');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+    bind('settingsSearchInput', 'input', function (e) {
+      var q = (e.target.value || '').toLowerCase();
+      document.querySelectorAll('.setting-row').forEach(function (r) {
+        r.classList.toggle('hidden', !!q && !(r.textContent + ' ' + (r.dataset.keywords || '')).toLowerCase().includes(q));
+      });
+    });
+
+    // Uninstall
+    bind('openUninstallBtn', 'click', function () { $('uninstallModal').classList.remove('hidden'); });
+    bind('cancelUninstallBtn', 'click', function () { $('uninstallModal').classList.add('hidden'); });
+    bind('confirmUninstallBtn', 'click', function () {
+      var keep = $('keepSavesCheck').checked;
+      $('uninstallModal').classList.add('hidden');
+      send('uninstall', { keepSaves: keep }).then(function () {
+        showToast('uninstall.exe started. The launcher will close now.');
+      }).catch(function (err) { showToast(err.message, true); });
+    });
+
+    // Tutorial
+    bind('headerHelpBtn', 'click', startInteractiveTour);
+    bind('tourSkipBtn', 'click', endTour);
+    bind('tourNextFallback', 'click', function () { advanceTourIfAt(state.tourStep); });
+
+    window.addEventListener('resize', function () { renderCharacterCarousel(); });
+  }
+
+  // ------------------------------------------------------------------ glowing red-dot cursor (locked design)
+
+  function initRedDotCursor() {
+    var dot = $('pvpCursorDot');
+    var halo = $('pvpCursorHalo');
+    if (!dot || !halo) return;
+    var POOL = 7;
+    var sparks = [];
+    for (var i = 0; i < POOL; i++) {
+      var el = document.createElement('div');
+      el.className = 'pvp-cursor-spark';
+      document.body.appendChild(el);
+      sparks.push({ el: el, x: -100, y: -100, vx: 0, vy: 0, life: 0 });
+    }
+    var mx = -100, my = -100, hx = -100, hy = -100, lastSpawnX = -100, lastSpawnY = -100, sparkIdx = 0, visible = false, rafId = null;
+
+    function tick() {
+      hx += (mx - hx) * 0.28;
+      hy += (my - hy) * 0.28;
+      halo.style.transform = 'translate3d(' + hx.toFixed(1) + 'px, ' + hy.toFixed(1) + 'px, 0)';
+      var anyAlive = Math.abs(mx - hx) > 0.35 || Math.abs(my - hy) > 0.35;
+      for (var i = 0; i < POOL; i++) {
+        var s = sparks[i];
+        if (s.life > 0) {
+          s.life -= 0.065;
+          s.x += s.vx; s.y += s.vy;
+          if (s.life <= 0) { s.life = 0; s.el.style.opacity = '0'; }
+          else {
+            anyAlive = true;
+            s.el.style.opacity = (s.life * 0.72).toFixed(2);
+            s.el.style.transform = 'translate3d(' + s.x.toFixed(1) + 'px, ' + s.y.toFixed(1) + 'px, 0) scale(' + (0.45 + s.life * 0.6).toFixed(2) + ')';
+          }
+        }
+      }
+      if (anyAlive && state.settings.customCursor && visible) rafId = requestAnimationFrame(tick);
+      else rafId = null;
+    }
+
+    window.addEventListener('pointermove', function (e) {
+      if (!state.settings.customCursor) return;
+      mx = e.clientX; my = e.clientY;
+      if (!visible) { visible = true; hx = mx; hy = my; dot.style.opacity = '1'; halo.style.opacity = '1'; }
+      dot.style.transform = 'translate3d(' + mx + 'px, ' + my + 'px, 0)';
+      var isInteractive = !!(e.target && e.target.closest && e.target.closest('button, a, input, select, label, .carousel-item'));
+      halo.classList.toggle('is-hover', isInteractive);
+      var dx = mx - lastSpawnX, dy = my - lastSpawnY;
+      if (dx * dx + dy * dy > 320) {
+        lastSpawnX = mx; lastSpawnY = my;
+        var s = sparks[sparkIdx];
+        sparkIdx = (sparkIdx + 1) % POOL;
+        s.x = mx; s.y = my;
+        s.vx = (Math.random() - 0.5) * 0.9; s.vy = (Math.random() - 0.5) * 0.9;
+        s.life = 1;
+      }
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }, { passive: true });
+
+    document.addEventListener('mouseleave', function () {
+      visible = false;
+      dot.style.opacity = '0';
+      halo.style.opacity = '0';
+    });
+  }
+
+  // ------------------------------------------------------------------ test hook
+
+  window.__pvpTest = {
+    ready: false,
+    snapshot: function () {
+      var acc = getActiveAccount();
+      var playBtn = $('playGameBtn');
+      return {
+        accounts: state.accounts.length,
+        activeName: acc ? acc.name : '',
+        activeType: acc ? acc.type : '',
+        activeTab: state.activeTab,
+        installed: !!state.installed,
+        running: !!state.running,
+        phase: state.phase || 'idle',
+        timerSec: state.launchSeconds || 0,
+        playText: (playBtn.textContent || '').replace(/\s+/g, ' ').trim(),
+        playLocked: playBtn.dataset.locked === 'true',
+        runningBoxVisible: !$('runningControlBox').classList.contains('hidden'),
+        playGroupVisible: !$('playReadyGroup').classList.contains('hidden'),
+        installVisible: !$('installPackBtn').classList.contains('hidden'),
+        packModalVisible: !$('packInstallModal').classList.contains('hidden'),
+        packStep: $('packStepLabel').textContent,
+        packDoneCount: state.packDoneCount,
+        runningPhaseLabel: $('runningPhaseLabel').textContent,
+        packVersion: state.packVersion,
+        toast: $('toastMsg').textContent,
+        theme: state.settings.selectedBg
+      };
+    },
+    click: function (id) {
+      var el = $(id);
+      if (el) el.click();
+      return !!el;
+    }
+  };
+
+  // ------------------------------------------------------------------ init
+
+  function init() {
+    wireEvents();
+    initRedDotCursor();
+    if (window.lucide) { try { lucide.createIcons(); } catch (e) { } }
+    applyTheme(state.settings.selectedBg);
+    renderHomeState();
+    if (!bridge) {
+      showToast('Launcher bridge is not available.', true);
+      return;
+    }
+    bridge.addEventListener('message', onBridgeMessage);
+    bridge.postMessage({ action: 'hello' });
+    send('getState').then(applyState).catch(function (err) { showToast(err.message, true); });
+  }
+
+  init();
+})();

@@ -17,9 +17,18 @@ public static class Net
         };
         var client = new HttpClient(handler)
         {
-            Timeout = TimeSpan.FromMinutes(15),
+            // No whole-request timeout. Each read has its own cancellation (see PackSyncer).
+            Timeout = Timeout.InfiniteTimeSpan,
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("PvPPracticeLauncher/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("PvPPracticeLauncher/2.0");
         return client;
+    }
+
+    /// <summary>Returns a token that cancels after <paramref name="timeout"/> or when <paramref name="ct"/> cancels.</summary>
+    public static CancellationTokenSource WithTimeout(TimeSpan timeout, CancellationToken ct)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+        return cts;
     }
 }

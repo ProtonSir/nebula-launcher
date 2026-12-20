@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PvP Practice Launcher v2 — Official Website Design System</title>
+  <script src="vendor/tailwindcss-3.4.17.js"></script>
+  <script src="vendor/lucide-0.460.0.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-base: #070a12;
+      --bg-card: #0b0f19;
+      --bg-elev: #101624;
+      --bg-active: #141b2c;
+      --border: #222c41;
+      --crimson: #e5394f;
+      --crimson-dark: #b8243a;
+      --emerald: #2fc96b;
+      --gold: #f5b942;
+      --text-main: #eef2f8;
+      --text-muted: #8f9bb3;
+      --ambient-1: 229, 57, 79;
+      --ambient-2: 44, 180, 255;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 700px 460px at 10% 0%, rgba(var(--ambient-1), 0.13), transparent 70%),
+        radial-gradient(ellipse 700px 460px at 90% 0%, rgba(var(--ambient-2), 0.10), transparent 70%),
+        radial-gradient(ellipse 680px 420px at 50% 100%, rgba(var(--ambient-1), 0.07), transparent 72%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      overflow-x: hidden;
+      user-select: none;
+      transition: background-image 0.5s ease;
+    }
+    .font-display { font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #222c41; border-radius: 999px; }
+
+    /* Crisp Original Website Depth + Refined Multi-Tier Adaptive Tint (Only when custom image or alt theme is active) */
+    body.ui-adaptive-tint {
+      --bg-base: color-mix(in srgb, rgb(var(--ambient-1)) 5%, #070a12);
+      --bg-card: color-mix(in srgb, rgb(var(--ambient-1)) 5%, #0b0f19);
+      --bg-head: color-mix(in srgb, rgb(var(--ambient-1)) 6%, #0e1320);
+      --bg-elev: color-mix(in srgb, rgb(var(--ambient-1)) 7%, #101624);
+      --bg-active: color-mix(in srgb, rgb(var(--ambient-1)) 10%, #141b2c);
+      --border: color-mix(in srgb, rgb(var(--ambient-1)) 14%, #222c41);
+    }
+
+    /* Crisp Icon Weight & Tactile Depth */
+    svg.lucide {
+      stroke-width: 2.25;
+    }
+
+    /* Official PvP Practice Website Button & Card Styles (Rich Depth + Top Bevel) */
+    .pvp-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.3s ease;
+    }
+    .pvp-surface {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      transition: background-color 0.4s ease, border-color 0.4s ease;
+    }
+    /* Preserve exact 3-tier dark contrast (#0b0f19 < #0e1320 < #101624) while gently tinting each tier */
+    body.ui-adaptive-tint header {
+      background-color: color-mix(in srgb, rgb(var(--ambient-1)) 5%, rgba(9, 12, 21, 0.86)) !important;
+      border-color: var(--border) !important;
+    }
+    body.ui-adaptive-tint .bg-\[\#0b0f19\] { background-color: var(--bg-card) !important; }
+    body.ui-adaptive-tint .bg-\[\#0e1320\] { background-color: var(--bg-head) !important; }
+    body.ui-adaptive-tint .bg-\[\#101624\] { background-color: var(--bg-elev) !important; }
+    body.ui-adaptive-tint .border-\[\#222c41\] { border-color: var(--border) !important; }
+    .btn-crimson {
+      background: linear-gradient(180deg, #e5394f 0%, #b8243a 100%);
+      border: 1px solid rgba(229, 57, 79, 0.65);
+      color: #ffffff;
+      box-shadow: 0 4px 18px rgba(229, 57, 79, 0.28);
+      transition: all 0.18s ease;
+    }
+    .btn-crimson:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 6px 24px rgba(229, 57, 79, 0.42);
+    }
+    .btn-emerald {
+      background: rgba(47, 201, 107, 0.12);
+      border: 1px solid rgba(47, 201, 107, 0.35);
+      color: #d8fbe6;
+      transition: all 0.18s ease;
+    }
+    .btn-emerald:hover {
+      background: rgba(47, 201, 107, 0.2);
+    }
+    .btn-ghost-pvp {
+      background: #101624;
+      border: 1px solid #222c41;
+      color: #eef2f8;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: all 0.18s ease;
+    }
+    .btn-ghost-pvp:hover {
+      background: #161f33;
+      border-color: #32415f;
+    }
+
+    /* Top Nav Tab Active State (matches website inset crimson underline) */
+    .top-tab {
+      color: #8f9bb3;
+      border-radius: 8px;
+      transition: all 0.18s ease;
+    }
+    .top-tab:hover { color: #ffffff; background: rgba(255,255,255,0.04); }
+    .top-tab.active {
+      background: #141b2c;
+      color: #ffffff;
+      box-shadow: inset 0 -2px 0 0 #e5394f;
+    }
+
+    /* Character subtle realistic rim shadow & hover glow */
+    .char-stage {
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), filter 0.26s ease;
+      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 7px rgba(229, 57, 79, 0.15));
+    }
+    .char-stage:hover {
+      transform: translateY(-4px) scale(1.025);
+      filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 15px rgba(229, 57, 79, 0.36));
+    }
+    .char-stage:hover .char-pop,
+    .side-char-stage:hover .char-pop {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+    .side-char-stage {
+      opacity: 0.78;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, filter 0.24s ease;
+      filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6));
+    }
+    .side-char-stage:hover {
+      opacity: 1;
+      transform: translateY(-4px) scale(1.04);
+      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 12px rgba(229, 57, 79, 0.28));
+    }
+    .char-pop {
+      opacity: 0;
+      transform: translate(-50%, 6px);
+      transition: all 0.18s ease;
+      pointer-events: none;
+    }
+
+    /* Arena Backdrops (subtle realistic obsidian lighting) */
+    .scene-arena {
+      background:
+        radial-gradient(circle at 50% 62%, rgba(229, 57, 79, 0.10), transparent 52%),
+        radial-gradient(circle at 20% 22%, rgba(245, 185, 66, 0.06), transparent 45%),
+        radial-gradient(circle at 80% 22%, rgba(44, 180, 255, 0.06), transparent 45%),
+        linear-gradient(180deg, #0b0f19 0%, #0d1220 58%, #070a12 100%);
+    }
+    .scene-end {
+      background:
+        radial-gradient(circle at 50% 35%, rgba(168, 85, 247, 0.26), transparent 55%),
+        radial-gradient(circle at 80% 70%, rgba(229, 57, 79, 0.14), transparent 48%),
+        linear-gradient(180deg, #090614 0%, #150d29 55%, #070a12 100%);
+    }
+    .scene-emerald {
+      background:
+        radial-gradient(circle at 50% 60%, rgba(47, 201, 107, 0.20), transparent 55%),
+        radial-gradient(circle at 20% 25%, rgba(44, 180, 255, 0.12), transparent 45%),
+        linear-gradient(180deg, #071110 0%, #0b1817 55%, #070a12 100%);
+    }
+    .scene-cobalt {
+      background:
+        radial-gradient(circle at 50% 60%, rgba(56, 189, 248, 0.20), transparent 55%),
+        radial-gradient(circle at 20% 25%, rgba(37, 99, 235, 0.14), transparent 45%),
+        linear-gradient(180deg, #070d18 0%, #0b1526 55%, #070a12 100%);
+    }
+
+    /* Poses removed per UX spec */
+
+    /* TRUE Interactive Spotlight Tutorial */
+    .tour-dimmer {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+    }
+    .tour-highlight-ring {
+      position: fixed;
+      z-index: 61;
+      border-radius: 14px;
+      box-shadow: 0 0 0 9999px rgba(4, 6, 12, 0.78), 0 0 0 3px #e5394f, 0 0 28px rgba(229, 57, 79, 0.75);
+      pointer-events: none;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tour-elevated {
+      position: relative !important;
+      z-index: 62 !important;
+    }
+    .tour-callout {
+      position: fixed;
+      z-index: 65;
+      width: 295px;
+      background: #0e1422;
+      border: 1px solid rgba(229, 57, 79, 0.65);
+      border-radius: 14px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.7), 0 0 24px rgba(229, 57, 79, 0.2);
+      transition: all 0.25s ease;
+    }
+
+    .toggle-track { transition: background-color 0.2s ease; }
+    .toggle-thumb { transition: transform 0.2s ease; }
+
+    /* Silky-Smooth GPU Account Carousel */
+    .carousel-item {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      margin-left: -90px;
+      margin-top: -135px;
+      width: 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      will-change: transform, opacity;
+      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.44s ease, filter 0.32s ease;
+    }
+    .carousel-item.is-center {
+      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 7px rgba(229, 57, 79, 0.16));
+    }
+    .carousel-item.is-center:hover .carousel-inner {
+      transform: translateY(-5px) scale(1.025);
+      filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 15px rgba(229, 57, 79, 0.36));
+    }
+    .carousel-item.is-side {
+      filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6));
+    }
+    .carousel-item.is-side:hover {
+      opacity: 1 !important;
+    }
+    .carousel-item.is-side:hover .carousel-inner {
+      transform: translateY(-5px) scale(1.05);
+      filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 12px rgba(229, 57, 79, 0.3));
+    }
+    .carousel-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+    }
+    .carousel-item:hover .char-pop {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+
+    /* Ultra-Lightweight Glowing Red Dot Cursor (GPU-only, 0% CPU when idle) */
+    body.custom-cursor-on,
+    body.custom-cursor-on * {
+      cursor: none !important;
+    }
+    #pvpCursorDot {
+      position: fixed;
+      top: 0; left: 0;
+      width: 9px; height: 9px;
+      margin: -4.5px 0 0 -4.5px;
+      border-radius: 9999px;
+      background: #ff475e;
+      box-shadow: 0 0 8px #ff2e4c, 0 0 16px rgba(229, 57, 79, 0.85);
+      pointer-events: none;
+      z-index: 9999;
+      will-change: transform;
+      opacity: 0;
+      transition: opacity 0.15s ease, width 0.15s ease, height 0.15s ease, margin 0.15s ease;
+    }
+    #pvpCursorHalo {
+      position: fixed;
+      top: 0; left: 0;
+      width: 24px; height: 24px;
+      margin: -12px 0 0 -12px;
+      border-radius: 9999px;
+      border: 1px solid rgba(229, 57, 79, 0.45);
+      background: radial-gradient(circle, rgba(229, 57, 79, 0.18) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 9998;
+      will-change: transform;
+      opacity: 0;
+      transition: opacity 0.18s ease, width 0.16s ease, height 0.16s ease, margin 0.16s ease, border-color 0.16s ease;
+    }
+    #pvpCursorHalo.is-hover {
+      width: 32px; height: 32px;
+      margin: -16px 0 0 -16px;
+      border-color: rgba(255, 71, 94, 0.8);
+    }
+    .pvp-cursor-spark {
+      position: fixed;
+      top: 0; left: 0;
+      width: 5px; height: 5px;
+      margin: -2.5px 0 0 -2.5px;
+      border-radius: 9999px;
+      background: #ff475e;
+      box-shadow: 0 0 6px rgba(229, 57, 79, 0.85);
+      pointer-events: none;
+      z-index: 9997;
+      will-change: transform, opacity;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col custom-cursor-on">
+  <!-- Lightweight Glowing Red Dot Cursor + Pre-Allocated 7-Spark Pool -->
+  <div id="pvpCursorHalo"></div>
+  <div id="pvpCursorDot"></div>
+
+  <!-- Main Launcher Shell -->
+  <div class="flex-1 flex flex-col max-w-[1400px] w-full mx-auto min-h-0">
+
+    <!-- Top Glass Navbar (Matches pvp-practice.pages.dev Header) -->
+    <header class="sticky top-0 z-30 h-16 px-4 lg:px-6 bg-[#090c15]/85 backdrop-blur-md border-b border-[#222c41] flex items-center justify-between gap-3">
+      <!-- Brand + Nav Links -->
+      <div class="flex items-center gap-4 lg:gap-6">
+        <button id="brandHomeBtn" class="flex items-center gap-2.5 cursor-pointer">
+          <div class="w-9 h-9 rounded-xl btn-crimson flex items-center justify-center text-base font-bold" style="box-shadow: 0 0 18px rgba(229, 57, 79, 0.35);">
+            &#9876;
+          </div>
+          <span class="font-display text-xl tracking-wide text-white">PVP <b class="text-[#e5394f]">PRACTICE</b></span>
+        </button>
+
+        <nav class="flex items-center gap-1 sm:gap-1.5">
+          <button data-tab="play" id="navPlay" class="top-tab active px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Play</button>
+          <button data-tab="explore" id="navExplore" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-1.5">
+            <span>Mods</span>
+            <i id="navExploreLock" data-lucide="lock" class="w-3 h-3 text-[#8f9bb3]"></i>
+          </button>
+          <button data-tab="looks" id="navLooks" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-1.5">
+            <span>Looks</span>
+            <i id="navLooksLock" data-lucide="lock" class="w-3 h-3 text-[#8f9bb3]"></i>
+          </button>
+          <button data-tab="accounts" id="navAccounts" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Accounts</button>
+          <button data-tab="settings" id="navSettings" class="top-tab px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Settings</button>
+        </nav>
+      </div>
+
+      <!-- Right Controls: Tutorial (?) + Active Account Switcher (with Google Link status) -->
+      <div class="flex items-center gap-2">
+        <button id="headerHelpBtn" title="Interactive Tutorial" class="w-9 h-9 rounded-lg btn-ghost-pvp flex items-center justify-center text-sm font-bold text-[#8f9bb3] hover:text-white cursor-pointer">
+          ?
+        </button>
+
+        <div id="accountDropdownWrap" class="relative">
+          <button id="openAccountsBtn" class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#101624] hover:bg-[#161f33] border border-[#222c41] hover:border-[#32415f] transition cursor-pointer">
+            <div id="topAvatarInitial" class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/40 flex items-center justify-center text-xs font-bold text-white">P</div>
+            <div class="text-left leading-tight">
+              <div class="flex items-center gap-1.5">
+                <span id="topAccountName" class="text-xs font-bold text-white">ProtonSir</span>
+                <span id="topSyncDot" class="w-2 h-2 rounded-full bg-[#f5b942]" title="Not linked with Google"></span>
+              </div>
+              <div id="topAccountSub" class="text-[10px] text-[#8f9bb3]">Local</div>
+            </div>
+            <i id="topAccChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-[#8f9bb3] transition-transform duration-200"></i>
+          </button>
+
+          <!-- Themed 2-View Account Dropdown Menu -->
+          <div id="accountDropdownMenu" class="hidden absolute right-0 mt-2 w-68 rounded-2xl bg-[#0b0f19] border border-[#222c41] shadow-2xl shadow-black/70 overflow-hidden z-50 transition-all duration-200" style="width: 272px;">
+            <!-- VIEW 1: MAIN ACCOUNT MENU -->
+            <div id="ddMainView" class="p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#101624] border border-[#222c41]">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div id="ddAvatarInitial" class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#e5394f] to-[#141b2c] border border-[#e5394f]/40 flex items-center justify-center text-xs font-bold text-white shrink-0">P</div>
+                  <div class="min-w-0">
+                    <div id="ddAccountName" class="text-xs font-bold text-white truncate">ProtonSir</div>
+                    <div id="ddAccountSub" class="text-[10px] font-medium text-[#8f9bb3] truncate">Local</div>
+                  </div>
+                </div>
+                <button id="ddSwitchBtn" class="px-2 py-1 rounded-lg border border-transparent hover:border-[#e5394f]/50 hover:bg-[#141b2c] text-[11px] font-semibold text-[#8f9bb3] hover:text-white flex items-center gap-0.5 transition cursor-pointer shrink-0">
+                  <span>Switch</span>
+                  <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+
+              <div class="border-t border-[#222c41]/80 my-1"></div>
+
+              <button id="ddStatsBtn" class="w-full px-3 py-2 rounded-xl border border-transparent hover:border-[#222c41] hover:bg-[#141b2c] text-xs font-semibold text-[#eef2f8] flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5">
+                  <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#e5394f]"></i>
+                  <span>Stats</span>
+                </span>
+                <span id="ddStatsHint" class="text-[10px] text-[#8f9bb3]">Leaderboard</span>
+              </button>
+
+              <button id="ddAccountsBtn" class="w-full px-3 py-2 rounded-xl border border-transparent hover:border-[#222c41] hover:bg-[#141b2c] text-xs font-semibold text-[#eef2f8] flex items-center justify-between transition cursor-pointer">
+                <span class="flex items-center gap-2.5">
+                  <i data-lucide="users" class="w-4 h-4 text-[#2fc96b]"></i>
+                  <span>Accounts</span>
+                </span>
+                <span id="ddAccountsCount" class="text-[10px] text-[#8f9bb3]">4 saved</span>
+              </button>
+            </div>
+
+            <!-- VIEW 2: EXPANDED ACCOUNT SWITCHER -->
+            <div id="ddSwitchView" class="hidden p-2.5 space-y-1.5">
+              <div class="px-2 pt-0.5 pb-1 flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#8f9bb3]">Switch Account</span>
+                <span class="text-[10px] text-[#2fc96b] font-semibold" id="ddLinkedCount">2 Synced</span>
+              </div>
+
+              <div id="ddAccountsList" class="space-y-1 max-h-56 overflow-y-auto pr-0.5"></div>
+
+              <div class="border-t border-[#222c41]/80 my-1"></div>
+
+              <button id="ddManageAccountsBtn" class="w-full px-3 py-2 rounded-xl border border-transparent hover:border-[#e5394f]/45 hover:bg-[#141b2c] text-xs font-semibold text-white flex items-center gap-2.5 transition cursor-pointer">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-[#e5394f]"></i>
+                <span>Manage Accounts</span>
+              </button>
+
+              <button id="ddBackToMainBtn" class="w-full px-3 py-2 rounded-xl border border-transparent hover:border-[#222c41] hover:bg-[#141b2c] text-xs font-semibold text-[#8f9bb3] hover:text-white flex items-center gap-2 transition cursor-pointer">
+                <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                <span>Back to Account</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Views -->
+    <main class="flex-1 p-4 lg:p-6">
+
+      <!-- ==================== VIEW 1: PLAY (HOME: LEFT HERO + RIGHT LEADERBOARD/PROFILE/FRIENDS) ==================== -->
+      <section id="tab-play" class="tab-view">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+          <!-- LEFT (7 cols): Main PvP Practice Hero Stage (Zero Clutter, No Sponsor, No Fake Bottom Cards) -->
+          <div id="heroStage" class="lg:col-span-7 relative rounded-2xl overflow-hidden border border-[#222c41] flex flex-col justify-between min-h-[500px] lg:min-h-[580px] shadow-2xl scene-arena">
+            <img id="heroCustomImg" src="" alt="Custom Background" class="hidden absolute inset-0 w-full h-full object-cover opacity-85 scale-[1.01] transition-all duration-500" />
+            <div id="heroAmbientTint" class="absolute inset-0 pointer-events-none transition-all duration-500" style="background: radial-gradient(circle at 50% 45%, transparent 35%, rgba(7, 10, 18, 0.55) 100%);"></div>
+            <!-- Subtle Voxel Obsidian Arena Silhouette (Clean, no distracting orbs) -->
+            <svg viewBox="0 0 900 520" preserveAspectRatio="xMidYMax slice" class="absolute inset-0 w-full h-full opacity-45 pointer-events-none">
+              <path d="M0 365 H95 V305 H155 V330 H220 V280 H275 V330 H335 V355 H565 V330 H625 V280 H680 V330 H745 V305 H805 V365 H900 V520 H0 Z" fill="#070a12" />
+              <ellipse cx="450" cy="435" rx="230" ry="26" fill="#05070d" opacity="0.7" />
+            </svg>
+            <div class="absolute inset-0 bg-gradient-to-t from-[#070a12] via-transparent to-[#070a12]/35 pointer-events-none"></div>
+
+            <!-- Top Bar inside Hero -->
+            <div class="relative z-10 p-4 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2.5 py-1 rounded-lg bg-[#f5b942]/12 border border-[#f5b942]/30 text-[#f5b942] text-[11px] font-bold tracking-wider uppercase font-display">
+                  Season 1: Obsidian Crown
+                </span>
+                <span id="packStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#101624]/85 text-[#f5b942] border border-[#222c41]">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#f5b942]"></span>
+                  Modpack Not Installed
+                </span>
+              </div>
+              <button id="openCustomizeBtn" title="Customize Background" class="w-9 h-9 rounded-lg btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Center Character Stage (Smooth Rotating GPU Carousel with Depth Back-Row Accounts) -->
+            <div id="heroCharacterWrap" class="relative z-10 flex-1 w-full min-h-[300px] overflow-hidden transition-opacity duration-300">
+              <div id="charCarouselStage" class="relative w-full h-full min-h-[300px]"></div>
+            </div>
+
+            <!-- Bottom Launch Control Bar -->
+            <div class="relative z-10 p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-t border-white/5 bg-[#070a12]/65 backdrop-blur-sm">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 class="font-display text-3xl font-bold tracking-wide text-white leading-none">PVP PRACTICE</h1>
+                  <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[#141b2c] text-[#e5394f] border border-[#222c41]">v7.5.7</span>
+                </div>
+                <p class="text-xs text-[#8f9bb3] mt-1">Minecraft 1.21.11 &bull; Fabric 0.20.1 &bull; 13 MCTiers Modes &bull; Narrator Auto-Off</p>
+              </div>
+
+              <!-- Dynamic Action Area -->
+              <div class="flex items-center gap-2.5">
+                <!-- STATE A: NOT INSTALLED -->
+                <button id="installPackBtn" class="px-7 py-3.5 rounded-xl btn-crimson font-bold text-sm sm:text-base flex items-center gap-2.5 cursor-pointer">
+                  <i data-lucide="download" class="w-5 h-5"></i>
+                  Install Modpack
+                </button>
+
+                <!-- STATE B: READY TO PLAY -->
+                <div id="playReadyGroup" class="hidden flex items-center gap-2">
+                  <button id="playGameBtn" class="px-8 py-3.5 rounded-xl btn-crimson font-bold text-base flex items-center gap-2.5 cursor-pointer">
+                    <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+                    Play
+                  </button>
+                  <button id="quickModsBtn" title="Modrinth Mods" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer">
+                    <i data-lucide="compass" class="w-5 h-5"></i>
+                  </button>
+                  <button id="quickLooksBtn" title="Skins & Capes" class="w-12 h-12 rounded-xl btn-ghost-pvp flex items-center justify-center text-[#8f9bb3] hover:text-white cursor-pointer">
+                    <i data-lucide="shirt" class="w-5 h-5"></i>
+                  </button>
+                </div>
+
+                <!-- STATE C: RUNNING -> LIVE TIMER ON TOP + STOP BOX BELOW -->
+                <div id="runningControlBox" class="hidden flex flex-col items-stretch min-w-[205px] rounded-xl bg-[#0b0f19]/95 border border-[#222c41] p-2.5 shadow-2xl">
+                  <div class="flex items-center justify-between gap-3 px-1 pb-2 border-b border-[#222c41]">
+                    <div class="flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-[#2fc96b] animate-pulse"></span>
+                      <span id="runningPhaseLabel" class="text-[11px] font-semibold text-[#eef2f8]">Launching...</span>
+                    </div>
+                    <span id="sessionTimerText" class="font-mono text-sm font-bold text-white">00:00</span>
+                  </div>
+                  <button id="stopGameBtn" class="mt-2 w-full py-2 px-3 rounded-lg bg-[#e5394f] hover:bg-[#ff4d63] text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+                    <span class="w-3 h-3 rounded-sm bg-white inline-block"></span>
+                    STOP (End Task)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT (5 cols): Live Leaderboard <-> My Profile Toggle + Friends Panel (Website Sync) -->
+          <div class="lg:col-span-5 pvp-card flex flex-col overflow-hidden min-h-[500px] lg:min-h-[580px]">
+            <!-- Panel Header with Smart Toggle -->
+            <div class="p-4 border-b border-[#222c41] bg-[#0e1320] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button id="rightTabBoard" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#222c41] cursor-pointer">
+                  <span id="rightMainTitle">Leaderboard</span>
+                </button>
+                <button id="rightTabFriends" class="px-3 py-1.5 rounded-lg text-xs font-bold btn-emerald flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                  <span>Friends</span>
+                  <span id="friendsBadge" class="px-1.5 py-0.2 rounded-full bg-[#2fc96b] text-[#070a12] text-[10px] font-extrabold">2</span>
+                </button>
+              </div>
+
+              <!-- Smart Toggle Button: "Link Google" -> once linked becomes "My Profile" <-> "Leaderboard" -->
+              <button id="profileBoardToggleBtn" class="px-3 py-1.5 rounded-lg btn-crimson text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                <span id="profileBoardToggleText">Link Google</span>
+              </button>
+            </div>
+
+            <!-- SUB-PANEL A: LIVE LEADERBOARD -->
+            <div id="rightPanelLeaderboard" class="flex-1 flex flex-col p-4 overflow-y-auto">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-1 bg-[#101624] p-1 rounded-lg border border-[#222c41]">
+                  <button data-lb="overall" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-[#141b2c] text-white cursor-pointer">Overall</button>
+                  <button data-lb="today" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Today</button>
+                  <button data-lb="weekly" class="lb-seg-btn px-2.5 py-1 rounded text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">This Week</button>
+                </div>
+                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2 py-1 rounded-lg border border-transparent hover:border-[#e5394f]/50 hover:bg-[#141b2c] text-[11px] text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1 transition cursor-pointer" title="Open website in Chrome">
+                  <span>pvp-practice.pages.dev</span>
+                  <i data-lucide="external-link" class="w-3 h-3 opacity-75"></i>
+                </a>
+              </div>
+
+              <div id="leaderboardRows" class="space-y-1.5 flex-1 overflow-y-auto pr-1" style="max-height: 365px;"></div>
+
+              <!-- Pinned "Your Rank" Bar (Shown when user is outside Top 10, e.g., #2,418 or #14,820) -->
+              <div id="pinnedMyRankWrap" class="hidden mt-2 pt-2 border-t border-dashed border-[#32415f]">
+                <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8f9bb3] mb-1.5 px-1">
+                  <span>Your Global Standing</span>
+                  <span id="pinnedNextDelta" class="text-[#f5b942] font-semibold">+18 pts to next rank</span>
+                </div>
+                <div id="pinnedMyRankRow" class="px-3 py-2.5 rounded-xl bg-[#161c2e] border border-[#e5394f]/70 shadow-[0_0_14px_rgba(229,57,79,0.2)] flex items-center justify-between gap-2"></div>
+              </div>
+
+              <div id="lbFooterHint" class="mt-3 pt-2.5 border-t border-[#222c41] text-[11px] text-[#8f9bb3] flex flex-wrap items-center justify-between gap-2">
+                <span id="lbFooterStatus">Showing Top 10 &bull; Cached JSON</span>
+                <div class="flex items-center gap-1">
+                  <span class="text-[10px] text-[#8f9bb3] mr-0.5">Preview Rank:</span>
+                  <button data-demo-rank="4" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[10px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#4</button>
+                  <button data-demo-rank="2418" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#e5394f]/20 border border-[#e5394f]/60 text-[10px] font-mono text-white cursor-pointer">#2,418</button>
+                  <button data-demo-rank="14820" class="demo-rank-btn px-1.5 py-0.5 rounded bg-[#141b2c] border border-[#222c41] text-[10px] font-mono text-[#8f9bb3] hover:text-white cursor-pointer">#14,820</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-PANEL B: MY PROFILE DATA (Flipped from Leaderboard button once Google-linked) -->
+            <div id="rightPanelProfile" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-4">
+              <div class="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#101624] border border-[#222c41]">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#e5394f] to-[#141b2c] border-2 border-[#f5b942] flex items-center justify-center font-display text-xl font-bold text-white" id="profAvatar">P</div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span id="profName" class="font-display text-xl font-bold text-white truncate">ProtonSir</span>
+                    <span class="px-2 py-0.5 rounded bg-[#2fc96b]/15 border border-[#2fc96b]/35 text-[#2fc96b] text-[10px] font-bold">SYNCED</span>
+                  </div>
+                  <div class="text-xs text-[#8f9bb3]">Combat Specialist &bull; Ranked Enabled</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2.5">
+                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
+                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Global</div>
+                  <div class="font-display text-2xl font-bold text-[#f5b942] mt-0.5">#4</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
+                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Points</div>
+                  <div class="font-display text-2xl font-bold text-white mt-0.5">1,840</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#101624] border border-[#222c41] text-center">
+                  <div class="text-[10px] uppercase tracking-wider text-[#8f9bb3]">Streak</div>
+                  <div class="font-display text-2xl font-bold text-[#e5394f] mt-0.5">&#128293; 7</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#8f9bb3] mb-2">MCTiers Mode Ranks</div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">Crystal</span><span class="px-1.5 py-0.5 rounded bg-[#f5b942]/20 text-[#f5b942] text-[11px] font-bold">HT1</span></div>
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">Sword</span><span class="px-1.5 py-0.5 rounded bg-[#e5394f]/20 text-[#ff6b7d] text-[11px] font-bold">HT2</span></div>
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">Mace</span><span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[11px] font-bold">LT2</span></div>
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">Axe</span><span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[11px] font-bold">LT3</span></div>
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">NethPot</span><span class="px-1.5 py-0.5 rounded bg-[#2fc96b]/20 text-[#2fc96b] text-[11px] font-bold">HT3</span></div>
+                  <div class="p-2.5 rounded-xl bg-[#101624] border border-[#222c41] flex items-center justify-between"><span class="text-xs text-gray-300">UHC</span><span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[11px] font-bold">LT2</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-PANEL C: FRIENDS & RIVALS (Synced with Website) -->
+            <div id="rightPanelFriends" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-3">
+              <div class="flex items-center gap-1.5 bg-[#101624] p-1 rounded-lg border border-[#222c41]">
+                <button data-ftab="list" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold bg-[#141b2c] text-white cursor-pointer">Friends (3)</button>
+                <button data-ftab="requests" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Requests (<span id="reqCountSpan">2</span>)</button>
+                <button data-ftab="challenges" class="fr-seg-btn flex-1 py-1.5 rounded text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Races</button>
+              </div>
+
+              <div class="flex gap-2">
+                <input id="addFriendInput" type="text" placeholder="Add friend by IGN..." class="flex-1 px-3 py-2 rounded-lg bg-[#101624] border border-[#222c41] text-xs text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+                <button id="sendFriendReqBtn" class="px-3.5 py-2 rounded-lg btn-emerald text-xs font-bold cursor-pointer">Add</button>
+              </div>
+
+              <div id="friendsContent" class="space-y-2 flex-1"></div>
+
+              <div class="mt-2 pt-2.5 border-t border-[#222c41] flex items-center justify-between text-[11px] text-[#8f9bb3]">
+                <span>Synced with Friends &amp; Rivals</span>
+                <a href="https://pvp-practice.pages.dev/" target="_blank" rel="noopener noreferrer" class="open-site-link px-2 py-1 rounded-lg border border-transparent hover:border-[#2fc96b]/50 hover:bg-[#141b2c] text-[11px] text-[#8f9bb3] hover:text-white font-mono inline-flex items-center gap-1 transition cursor-pointer" title="Open website in Chrome">
+                  <span>pvp-practice.pages.dev</span>
+                  <i data-lucide="external-link" class="w-3 h-3 opacity-75"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: MODS (MODRINTH VERIFIED ONLY + ALL REAL CORE MODS) ==================== -->
+      <section id="tab-explore" class="tab-view hidden space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h2 class="font-display text-3xl font-bold text-white">MODS &amp; PACKS</h2>
+              <span class="px-2.5 py-1 rounded-lg btn-emerald text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Modrinth Verified Only
+              </span>
+            </div>
+            <p class="text-xs text-[#8f9bb3] mt-1">Only verified Modrinth downloads allowed. CurseForge &amp; local .jar uploads are blocked for fair Ranked play.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 md:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-[#8f9bb3] absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="modSearchInput" type="text" placeholder="Search Modrinth..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+            </div>
+            <button id="filterInstalledBtn" class="px-3.5 py-2 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer whitespace-nowrap">
+              Installed (<span id="installedModCount">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 overflow-x-auto pb-1">
+          <button data-cat="all" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer">All</button>
+          <button data-cat="mods" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Mods</button>
+          <button data-cat="resourcepacks" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Resource Packs</button>
+          <button data-cat="shaders" class="mod-cat-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-ghost-pvp cursor-pointer">Shaders</button>
+        </div>
+
+        <div id="modrinthGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
+      </section>
+
+      <!-- ==================== VIEW 3: LOOKS (SKINS & CAPES) ==================== -->
+      <section id="tab-looks" class="tab-view hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-3xl font-bold text-white">SKINS &amp; CAPES</h2>
+            <p class="text-xs text-[#8f9bb3] mt-1">Customize your skin and cape. Updates your Home preview immediately.</p>
+          </div>
+          <label id="skinUploadLabel" class="px-4 py-2.5 rounded-xl btn-crimson text-xs font-bold inline-flex items-center gap-2 cursor-pointer w-fit">
+            <i data-lucide="upload" class="w-4 h-4"></i> Upload Skin (.png)
+            <input id="skinUploadInput" type="file" accept="image/png" class="hidden" />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 space-y-5">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8f9bb3] mb-3">Skins Library (Select or Upload .png)</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="skinPresetGrid"></div>
+            </div>
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8f9bb3] mb-3">Capes Library</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="capePresetGrid"></div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 pvp-card p-6 flex flex-col items-center justify-center text-center min-h-[320px]">
+            <div class="text-xs text-[#8f9bb3] uppercase tracking-wider font-bold mb-3">Live Preview</div>
+            <div id="looksPreviewBox" class="p-4 rounded-2xl bg-[#070a12] border border-[#222c41] mb-4"></div>
+            <div class="text-sm font-bold text-white" id="looksActiveSummary">ProtonSir Crimson &bull; Obsidian Crown</div>
+            <button id="looksBackPlayBtn" class="mt-4 px-5 py-2 rounded-xl btn-ghost-pvp text-xs font-semibold cursor-pointer">Apply &amp; Return to Play</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: SETTINGS (FULL LAUNCH, DOWNLOADS, REPAIR, DANGER ZONE) ==================== -->
+      <section id="tab-settings" class="tab-view hidden max-w-4xl space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="font-display text-3xl font-bold text-white">SETTINGS</h2>
+          <div class="relative sm:w-72">
+            <i data-lucide="search" class="w-4 h-4 text-[#8f9bb3] absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="settingsSearchInput" type="text" placeholder="Search launcher settings..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#101624] border border-[#222c41] text-sm text-white placeholder-[#8f9bb3] focus:outline-none focus:border-[#e5394f]" />
+          </div>
+        </div>
+
+        <div class="space-y-2.5" id="settingsList">
+          <!-- LAUNCH -->
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#8f9bb3] pt-1">Launch</div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="ram memory allocation default">
+            <div>
+              <div class="text-sm font-semibold text-white">Default Memory Allocation</div>
+              <div class="text-xs text-[#8f9bb3]">Recommended: 3&ndash;6 GB for most users (Auto-tuned to 50% RAM).</div>
+            </div>
+            <div class="flex items-center gap-3 min-w-[210px]">
+              <span id="ramValueLabel" class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono font-bold text-white">4.0 GB</span>
+              <input id="ramSlider" type="range" min="2" max="8" step="1" value="4" class="flex-1 accent-[#e5394f] cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex items-center justify-between gap-3" data-keywords="fullscreen window screen">
+            <div>
+              <div class="text-sm font-semibold text-white">Fullscreen</div>
+              <div class="text-xs text-[#8f9bb3]">Start Minecraft in fullscreen. Changes apply on next launch.</div>
+            </div>
+            <button id="toggleFullscreen" data-on="false" class="toggle-track w-11 h-6 rounded-full bg-[#222c41] p-0.5 flex items-center cursor-pointer shrink-0">
+              <span class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></span>
+            </button>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="resolution px width height">
+            <div>
+              <div class="text-sm font-semibold text-white">Resolution (Px)</div>
+              <div class="text-xs text-[#8f9bb3]">Game window size in pixels when Fullscreen is off.</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="resWidth" type="number" value="1280" class="w-20 px-2.5 py-1.5 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono text-white text-center" />
+              <span class="text-xs text-[#8f9bb3]">&times;</span>
+              <input id="resHeight" type="number" value="720" class="w-20 px-2.5 py-1.5 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono text-white text-center" />
+            </div>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="hide minimize close launcher automatically">
+            <div>
+              <div class="text-sm font-semibold text-white">When Minecraft Starts</div>
+              <div class="text-xs text-[#8f9bb3]">Automatically hide and restore on exit, or close completely for low-end PCs.</div>
+            </div>
+            <select id="launchBehaviorSelect" class="px-3 py-2 rounded-lg bg-[#101624] border border-[#222c41] text-xs text-white cursor-pointer">
+              <option value="minimize" selected>Automatically Hide &amp; Restore on Exit</option>
+              <option value="close">Close Launcher (Low-End PC)</option>
+              <option value="stay">Keep Launcher Open</option>
+            </select>
+          </div>
+
+          <!-- DOWNLOADS -->
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#8f9bb3] pt-3">Downloads</div>
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="simultaneous downloads network speed connection">
+            <div>
+              <div class="text-sm font-semibold text-white">Simultaneous Downloads</div>
+              <div class="text-xs text-[#8f9bb3]">Lower values (1&ndash;4) are more reliable on unstable connections.</div>
+            </div>
+            <div class="flex items-center gap-3 min-w-[200px]">
+              <span id="simDlLabel" class="px-2.5 py-1 rounded-lg bg-[#101624] border border-[#222c41] text-xs font-mono font-bold text-white w-10 text-center">2</span>
+              <input id="simDlSlider" type="range" min="1" max="16" step="1" value="2" class="flex-1 accent-[#e5394f] cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- GENERAL & ADVANCED -->
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#8f9bb3] pt-3">General &amp; Browser</div>
+          <div class="setting-row pvp-card p-4 flex items-center justify-between gap-3" data-keywords="cursor red dot glow mouse custom">
+            <div>
+              <div class="text-sm font-semibold text-white">Glowing Red Dot Cursor</div>
+              <div class="text-xs text-[#8f9bb3]">Lightweight GPU-only red dot cursor with subtle trail (0% CPU when idle).</div>
+            </div>
+            <button id="toggleCustomCursor" data-on="true" class="toggle-track w-11 h-6 rounded-full bg-[#2fc96b] p-0.5 flex items-center cursor-pointer shrink-0">
+              <span class="toggle-thumb w-5 h-5 rounded-full bg-white shadow translate-x-5"></span>
+            </button>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex items-center justify-between gap-3" data-keywords="hide character 3d preview">
+            <div>
+              <div class="text-sm font-semibold text-white">Hide Character Preview</div>
+              <div class="text-xs text-[#8f9bb3]">Show only the background on the Home screen.</div>
+            </div>
+            <button id="toggleHideChar" data-on="false" class="toggle-track w-11 h-6 rounded-full bg-[#222c41] p-0.5 flex items-center cursor-pointer shrink-0">
+              <span class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></span>
+            </button>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="browser chrome edge opera google login">
+            <div>
+              <div class="text-sm font-semibold text-white">Preferred Login Browser (Hidden Default: Chrome)</div>
+              <div class="text-xs text-[#8f9bb3]">Used when opening Google OAuth to link your local account.</div>
+            </div>
+            <select id="browserSelect" class="px-3 py-2 rounded-lg bg-[#101624] border border-[#222c41] text-xs text-white cursor-pointer">
+              <option value="chrome" selected>Google Chrome (Default)</option>
+              <option value="edge">Microsoft Edge</option>
+              <option value="opera">Opera</option>
+              <option value="system">System Default</option>
+            </select>
+          </div>
+
+          <!-- REPAIR -->
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#8f9bb3] pt-3">Repair &amp; Diagnostics</div>
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="diagnostic report logs errors">
+            <div>
+              <div class="text-sm font-semibold text-white">Send Diagnostic Report</div>
+              <div class="text-xs text-[#8f9bb3]">Collects redacted logs, Java &amp; network info for quick troubleshooting.</div>
+            </div>
+            <button id="sendDiagBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Send Diagnostic Report</button>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="mod health check repair undo integrity">
+            <div>
+              <div class="text-sm font-semibold text-white">Mod Health &amp; Anti-Tamper Check</div>
+              <div class="text-xs text-[#8f9bb3]">Verify SHA-256 hashes of all core mods and repair damaged files.</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="checkRepairBtn" class="px-3.5 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Check And Repair</button>
+              <button id="undoRepairBtn" class="px-3.5 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold text-[#8f9bb3] cursor-pointer">Undo Last Repair</button>
+            </div>
+          </div>
+
+          <div class="setting-row pvp-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="test java launch runtime 21">
+            <div>
+              <div class="text-sm font-semibold text-white">Test Java Launch</div>
+              <div class="text-xs text-[#8f9bb3]">Verify Java 21 runtime without starting Minecraft (<span class="font-mono text-gray-400">D:\PvPPracticeData\runtime\java-21\bin\java.exe</span>).</div>
+            </div>
+            <button id="testJavaBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Test Java Launch</button>
+          </div>
+
+          <!-- DANGER ZONE -->
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#e5394f] pt-3">Danger Zone</div>
+          <div class="setting-row rounded-2xl bg-[#1a0d14] border border-[#e5394f]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="clear data reset cache">
+            <div>
+              <div class="text-sm font-semibold text-white">Clear Data</div>
+              <div class="text-xs text-[#8f9bb3]">Reset launcher cache and locally downloaded files (keeps saves if checked).</div>
+            </div>
+            <button id="clearDataBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp border-[#e5394f]/40 text-[#ff6b7d] text-xs font-bold cursor-pointer">Clear All Data</button>
+          </div>
+
+          <div class="setting-row rounded-2xl bg-[#1a0d14] border border-[#e5394f]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-keywords="uninstall exe remove">
+            <div>
+              <div class="text-sm font-semibold text-white">Uninstall PvP Practice Launcher</div>
+              <div class="text-xs text-[#8f9bb3]">Launches <span class="font-mono text-gray-300">uninstall.exe</span> to cleanly remove launcher &amp; shortcuts.</div>
+            </div>
+            <button id="openUninstallBtn" class="px-4 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Uninstall Launcher</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: CUSTOMIZE BACKGROUND (SEPARATE COLOR THEME + IMAGE) ==================== -->
+      <section id="tab-customize" class="tab-view hidden max-w-5xl space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <button id="closeCustomizeBtn" class="w-9 h-9 rounded-lg btn-ghost-pvp flex items-center justify-center cursor-pointer"><i data-lucide="arrow-left" class="w-4 h-4"></i></button>
+            <div>
+              <h2 class="font-display text-3xl font-bold text-white leading-none">CUSTOMIZE THEME &amp; BACKGROUND</h2>
+              <p class="text-xs text-[#8f9bb3] mt-1">Pick your launcher ambient color and background image independently — changing color never removes your image.</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#101624] border border-[#222c41] w-fit">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#8f9bb3]">Active Tint</span>
+            <span id="ambientSwatch1" class="w-3.5 h-3.5 rounded-full border border-white/25" style="background: rgb(var(--ambient-1));"></span>
+            <span id="ambientSwatch2" class="w-3.5 h-3.5 rounded-full border border-white/25" style="background: rgb(var(--ambient-2));"></span>
+          </div>
+        </div>
+
+        <!-- SECTION A: INDEPENDENT AMBIENT COLOR THEME -->
+        <div class="pvp-card p-5 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-white">1. Launcher Ambient Color</div>
+              <div class="text-[11px] text-[#8f9bb3]">Subtly shifts UI atmosphere &amp; lighting while keeping Crimson buttons intact. Works on top of any image.</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <button data-theme="arena" class="color-theme-card p-3 rounded-xl bg-[#101624] border-2 border-[#e5394f] text-left cursor-pointer transition hover:border-[#e5394f]/80">
+              <div class="h-8 rounded-lg mb-2" style="background: linear-gradient(135deg, #e5394f, #141b2c);"></div>
+              <div class="text-xs font-bold text-white">Crimson</div>
+              <div class="text-[10px] text-[#8f9bb3]">Default Obsidian</div>
+            </button>
+            <button data-theme="end" class="color-theme-card p-3 rounded-xl bg-[#101624] border-2 border-[#222c41] text-left cursor-pointer transition hover:border-purple-400/70">
+              <div class="h-8 rounded-lg mb-2" style="background: linear-gradient(135deg, #a855f7, #1e1038);"></div>
+              <div class="text-xs font-bold text-white">End Violet</div>
+              <div class="text-[10px] text-[#8f9bb3]">Void Glow</div>
+            </button>
+            <button data-theme="emerald" class="color-theme-card p-3 rounded-xl bg-[#101624] border-2 border-[#222c41] text-left cursor-pointer transition hover:border-emerald-400/70">
+              <div class="h-8 rounded-lg mb-2" style="background: linear-gradient(135deg, #2fc96b, #08291d);"></div>
+              <div class="text-xs font-bold text-white">Emerald</div>
+              <div class="text-[10px] text-[#8f9bb3]">Citadel Glow</div>
+            </button>
+            <button data-theme="cobalt" class="color-theme-card p-3 rounded-xl bg-[#101624] border-2 border-[#222c41] text-left cursor-pointer transition hover:border-sky-400/70">
+              <div class="h-8 rounded-lg mb-2" style="background: linear-gradient(135deg, #38bdf8, #0c1f3a);"></div>
+              <div class="text-xs font-bold text-white">Cobalt Ice</div>
+              <div class="text-[10px] text-[#8f9bb3]">Frost Glow</div>
+            </button>
+            <button data-theme="auto" id="autoColorThemeBtn" class="color-theme-card p-3 rounded-xl bg-[#101624] border-2 border-[#222c41] text-left cursor-pointer transition hover:border-[#f5b942]/70">
+              <div class="h-8 rounded-lg mb-2 flex items-center justify-center bg-gradient-to-r from-[#e5394f]/40 via-[#a855f7]/40 to-[#2fc96b]/40 border border-white/10">
+                <i data-lucide="wand-2" class="w-4 h-4 text-white"></i>
+              </div>
+              <div class="text-xs font-bold text-white">Auto Match</div>
+              <div class="text-[10px] text-[#8f9bb3]">From Image</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- SECTION B: INDEPENDENT HOME BACKGROUND IMAGE -->
+        <div class="pvp-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-white">2. Home Background Image</div>
+              <div class="text-[11px] text-[#8f9bb3]">Choose the clean obsidian arena or upload your own wallpaper.</div>
+            </div>
+            <div class="flex items-center gap-1 bg-[#101624] p-1 rounded-xl border border-[#222c41] w-fit">
+              <button id="bgModeAdaptiveBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#141b2c] text-white border border-[#e5394f]/60 cursor-pointer">True Colors</button>
+              <button id="bgModeBlendBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">Blended Monochrome</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button id="defaultArenaImgBtn" class="rounded-2xl border-2 border-[#e5394f] aspect-video cursor-pointer text-left scene-arena p-4 flex flex-col justify-end transition">
+              <span class="text-sm font-bold text-white">Default Obsidian Arena</span>
+              <span class="text-[11px] text-[#8f9bb3]">Clean dark voxel silhouette (No wallpaper)</span>
+            </button>
+
+            <div class="relative">
+              <label id="customBgCard" class="rounded-2xl border-2 border-dashed border-[#222c41] hover:border-[#e5394f] bg-[#101624] aspect-video flex flex-col items-center justify-center gap-2 text-[#8f9bb3] hover:text-white cursor-pointer transition relative overflow-hidden">
+                <img id="customBgThumb" src="" alt="" class="hidden absolute inset-0 w-full h-full object-cover opacity-55" />
+                <div class="relative z-10 flex flex-col items-center gap-1.5 px-3 py-2 rounded-xl bg-[#070a12]/70 backdrop-blur-sm">
+                  <i data-lucide="image-plus" class="w-5 h-5 text-[#e5394f]"></i>
+                  <span class="text-xs font-bold text-white" id="customBgLabelText">Upload Custom Image</span>
+                  <span class="text-[10px] text-[#8f9bb3]">PNG, JPG, WebP</span>
+                </div>
+                <input id="customBgUpload" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="removeCustomBgBtn" class="hidden absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-lg bg-[#070a12]/85 hover:bg-[#e5394f] border border-[#222c41] text-[10px] font-bold text-white cursor-pointer transition">
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 6: ACCOUNTS (INFINITE LOCAL + PER-ACCOUNT GOOGLE LINK) ==================== -->
+      <section id="tab-accounts" class="tab-view hidden max-w-4xl space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <button id="closeAccountsBtn" class="w-9 h-9 rounded-lg btn-ghost-pvp flex items-center justify-center cursor-pointer"><i data-lucide="arrow-left" class="w-4 h-4"></i></button>
+            <div>
+              <h2 class="font-display text-3xl font-bold text-white leading-none">YOUR ACCOUNTS</h2>
+              <p class="text-xs text-[#8f9bb3] mt-1">Add unlimited Local accounts or sign in with Microsoft. Link any local account individually with Google to sync its Ranked stats to pvp-practice.pages.dev.</p>
+            </div>
+          </div>
+          <button id="openAddAccountModalBtn" class="px-4 py-2.5 rounded-xl btn-crimson text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 w-fit">
+            <i data-lucide="plus" class="w-4 h-4"></i> Add Account
+          </button>
+        </div>
+        <div id="accountsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== TRUE INTERACTIVE SPOTLIGHT OVERLAY ==================== -->
+  <div id="tourHighlightRing" class="hidden tour-highlight-ring"></div>
+  <div id="tourCallout" class="hidden tour-callout p-4">
+    <div class="flex items-center justify-between mb-1.5">
+      <span id="tourStepBadge" class="text-[10px] font-bold uppercase tracking-widest text-[#e5394f]">STEP 1 OF 5</span>
+      <button id="tourSkipBtn" class="text-[11px] text-[#8f9bb3] hover:text-white cursor-pointer">Skip tour</button>
+    </div>
+    <h4 id="tourTitle" class="font-display text-lg font-bold text-white leading-snug">Install Modpack</h4>
+    <p id="tourDesc" class="text-xs text-[#8f9bb3] mt-1 leading-relaxed">Click the highlighted button to download PvP Practice v7.5.7.</p>
+    <div class="mt-3 flex items-center justify-between">
+      <span class="text-[11px] text-[#f5b942] font-semibold flex items-center gap-1">
+        <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i> Click the highlighted button
+      </span>
+      <button id="tourNextFallback" class="hidden px-3 py-1 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Next &rarr;</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Setup Wizard Modal -->
+  <div id="installerModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-lg pvp-card overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-[#222c41] flex items-center justify-between bg-[#090c15]">
+        <span class="font-display text-lg font-bold text-white">PvP Practice Setup Wizard (.exe)</span>
+        <button id="closeInstallerModal" class="text-[#8f9bb3] hover:text-white cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">Launcher Install Folder</label>
+          <div class="flex gap-2">
+            <input id="wizInstallPath" type="text" value="C:\Program Files\PvP Practice" class="flex-1 px-3 py-2 rounded-lg bg-[#070a12] border border-[#222c41] text-xs font-mono text-white" />
+            <button id="wizBrowseBtn" class="px-3 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Change</button>
+          </div>
+        </div>
+        <div class="rounded-xl bg-[#2fc96b]/10 border border-[#2fc96b]/30 p-3.5 text-xs">
+          <div class="font-bold text-[#2fc96b]">Game Data Auto-Picked: <span class="font-mono">D:\PvPPracticeData</span></div>
+          <div class="text-[#eef2f8]/80 mt-0.5">Detected 142 GB free on Drive D: — Minecraft files &amp; mods will install there automatically.</div>
+        </div>
+        <div id="wizProgressWrap" class="hidden space-y-1.5">
+          <div class="flex justify-between text-xs"><span id="wizProgressLabel" class="text-gray-300">Installing...</span><span id="wizProgressPct" class="font-mono font-bold text-[#e5394f]">0%</span></div>
+          <div class="h-2 rounded-full bg-[#141b2c] overflow-hidden"><div id="wizProgressBar" class="h-full bg-[#e5394f] w-0 transition-all duration-150"></div></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button id="wizCancelBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Cancel</button>
+          <button id="wizInstallBtn" class="px-5 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Install &amp; Open Fullscreen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modpack Install Progress Modal -->
+  <div id="packInstallModal" class="hidden fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md pvp-card border-[#e5394f]/50 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl btn-crimson flex items-center justify-center text-lg">&#9876;</div>
+        <div>
+          <h3 class="font-display text-xl font-bold text-white">Installing PvP Practice v7.5.7</h3>
+          <p class="text-xs text-[#8f9bb3]">One-time setup &bull; Narrator Auto-Off</p>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs"><span id="packStepLabel" class="text-white font-medium">Fetching pc-manifest.json...</span><span id="packPctLabel" class="font-mono font-bold text-[#e5394f]">0%</span></div>
+        <div class="h-2.5 rounded-full bg-[#141b2c] overflow-hidden"><div id="packProgressBar" class="h-full bg-gradient-to-r from-[#e5394f] to-[#f5b942] w-0 transition-all duration-150"></div></div>
+        <div class="flex justify-between text-[11px] text-[#8f9bb3]"><span id="packFileCount">0 / 27 mods</span><span>Modrinth CDN</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Account Modal (Microsoft First, Infinite Local Second) -->
+  <div id="addAccountModal" class="hidden fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-lg pvp-card p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-display text-2xl font-bold text-white">Add Minecraft Account</h3>
+        <button id="closeAddAccModal" class="text-[#8f9bb3] hover:text-white cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="p-4 rounded-xl bg-[#101624] border-2 border-[#e5394f]/50 flex flex-col justify-between gap-4">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#e5394f]">Recommended</span>
+            <div class="text-base font-bold text-white mt-1">Microsoft Account</div>
+            <p class="text-xs text-[#8f9bb3] mt-1">Official Java Edition login with full skin &amp; server access.</p>
+          </div>
+          <button id="addMsAccountBtn" class="w-full py-2.5 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Sign in with Microsoft</button>
+        </div>
+        <div class="p-4 rounded-xl bg-[#101624] border border-[#222c41] flex flex-col justify-between gap-3">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#8f9bb3]">Unlimited Local</span>
+            <div class="text-base font-bold text-white mt-1">Local Account</div>
+            <p class="text-xs text-[#8f9bb3] mt-1">Create any local profile &amp; link it with Google individually.</p>
+            <input id="newLocalUsername" type="text" placeholder="Minecraft IGN..." maxlength="16" class="mt-2.5 w-full px-3 py-2 rounded-lg bg-[#070a12] border border-[#222c41] text-xs text-white focus:outline-none focus:border-[#e5394f]" />
+          </div>
+          <button id="addLocalAccountBtn" class="w-full py-2.5 rounded-lg btn-ghost-pvp text-xs font-bold cursor-pointer">Create Local Account</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google OAuth Modal (Open in Browser OR Copy Login Link + Skip) -->
+  <div id="googleLinkModal" class="hidden fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md pvp-card p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-2xl font-bold text-white leading-none">LINK WITH GOOGLE</h3>
+          <p class="text-xs text-[#8f9bb3] mt-1">Sync <span id="gLinkAccName" class="text-white font-semibold">your account</span> to pvp-practice.pages.dev</p>
+        </div>
+        <button id="closeGoogleModalBtn" class="text-[#8f9bb3] hover:text-white cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-[#101624] border border-[#222c41] space-y-2">
+        <div class="text-[11px] text-[#8f9bb3]">Sign in via your browser to unlock Ranked Leaderboard, My Profile, and Friends sync.</div>
+        <div class="flex items-center gap-1.5">
+          <input id="googleOauthUrlInput" type="text" readonly value="https://pvp-practice.pages.dev/auth/launcher?session=pkce_9f3a8c" class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#070a12] border border-[#222c41] text-[11px] font-mono text-[#8f9bb3] focus:outline-none" />
+          <button id="copyLoginLinkBtn" class="px-3 py-1.5 rounded-lg btn-ghost-pvp text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-[#e5394f]"></i>
+            <span>Copy Link</span>
+          </button>
+        </div>
+        <div class="text-[10px] text-[#8f9bb3]">Using a different browser? Copy the link, paste it there, sign in, and return here.</div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="openBrowserGoogleBtn" class="w-full py-2.5 rounded-xl btn-crimson text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="external-link" class="w-4 h-4"></i>
+          <span id="openBrowserGoogleLabel">Open in Chrome &amp; Sign In</span>
+        </button>
+        <button id="skipGoogleModalBtn" class="w-full py-2 rounded-xl btn-ghost-pvp text-xs font-semibold text-[#8f9bb3] hover:text-white cursor-pointer">
+          Skip for Now (Continue Without Linking)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Uninstall Modal -->
+  <div id="uninstallModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md pvp-card border-[#e5394f]/40 p-6 space-y-4">
+      <h3 class="font-display text-xl font-bold text-white">Run uninstall.exe?</h3>
+      <p class="text-xs text-[#8f9bb3]">Removes PvP Practice Launcher and Windows shortcuts cleanly.</p>
+      <label class="flex items-center gap-2 text-xs text-gray-300 bg-[#101624] p-3 rounded-xl border border-[#222c41] cursor-pointer">
+        <input id="keepSavesCheck" type="checkbox" checked class="accent-[#e5394f]" />
+        Keep local <span class="font-mono">saves/</span> &amp; <span class="font-mono">tiers.txt</span>
+      </label>
+      <div class="flex justify-end gap-2">
+        <button id="cancelUninstallBtn" class="px-4 py-2 rounded-lg btn-ghost-pvp text-xs font-semibold cursor-pointer">Cancel</button>
+        <button id="confirmUninstallBtn" class="px-4 py-2 rounded-lg btn-crimson text-xs font-bold cursor-pointer">Uninstall</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-[80] px-4 py-3 rounded-xl bg-[#101624] border border-[#e5394f]/45 shadow-2xl text-xs font-semibold text-white flex items-center gap-2.5 max-w-sm">
+    <i data-lucide="sparkles" class="w-4 h-4 text-[#e5394f] shrink-0"></i>
+    <span id="toastMsg">Ready</span>
+  </div>
+
+  <script src="vendor/skinview3d.bundle.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

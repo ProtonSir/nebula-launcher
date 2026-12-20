@@ -1,56 +1,102 @@
 # PvP Practice Launcher
 
-A small Windows launcher for the **PVP Practice** modpack. One `PvPPractice.exe`.
-No Microsoft account is needed. Players type a username, press **Play**, and the
-game starts.
+The Windows launcher for **PvP Practice**. It uses **Microsoft WebView2** for the
+interface (the locked design in `pc-bootstrapper/wwwroot/index.html`) and
+**CmlLib.Core** for Minecraft 1.21.11 + Fabric + Java 21.
 
 The old Prism Launcher fork was removed from this repo. It is still in old git
 commits, but this repo now only holds the new launcher.
 
-## How it works
+## Install
 
-1. **Self-install:** on the first run, the exe copies itself to
-   `%AppData%\PvPPractice\app\PvPPractice.exe`. It also creates a Desktop
-   shortcut and a Start Menu shortcut (`PvP Practice`).
-2. **Splash window:** a small dark window (420x240). On the first run it asks
-   for a Minecraft username (3-16 letters, numbers or `_`). It saves the name
-   in `config.json`.
-3. **Update check:** it fetches
-   `https://pvp-practice.pages.dev/launcher/pc-manifest.json`.
-   - If the remote `pack_version` matches `installed_pack_version` and
-     `managed_files.json`, it skips the pack download and override extraction.
-   - If the site is unreachable and a pack is already installed, it skips the
-     update and starts the installed pack.
-   - Otherwise it downloads the `.mrpack`, checks `mrpack_sha256` (when set),
-     downloads the mods from the Modrinth CDN (max 2 at a time, SHA-512/SHA-1
-     checked, up to 5 retries with resume), extracts `overrides/`, and deletes
-     stale mod/config files that the previous pack version installed.
-   - Mods and the `.mrpack` download to a `.part` file. The file is renamed only
-     after it is complete and its hash is correct.
-   - `saves/`, `screenshots/`, `options.txt` and `tiers.txt` are **never**
-     written, overwritten or deleted.
-4. **Minecraft setup:** it uses [CmlLib.Core](https://github.com/CmlLib/CmlLib.Core)
-   (MIT license) to install the exact Minecraft version, Fabric Loader, game
-   files and the Java 21 runtime. Then it starts the game offline with the
-   saved username. When `installed_mc_version` and `installed_fabric_version` in
-   `config.json` match the pack and the version profile and Java runtime exist,
-   the install step is skipped. Install errors are retried up to 4 times.
-5. **RAM:** `ram_mb` in `config.json` is `0` by default (auto = 50% of system
-   RAM, clamped to 2048..4096 MB). Set a positive number to override it.
-6. If Minecraft closes within 10 seconds with a non-zero exit code, the
-   launcher shows an error box that points to the log file.
+Run `PvPPractice-Setup-<version>.exe` (built by `installer/pvppractice.iss`).
+The installer lets the user pick the launcher folder, creates the Desktop and
+Start Menu shortcuts, and registers the uninstaller (`unins000.exe`).
 
-## Files written by the launcher
+The launcher can also be started as a single `PvPPractice.exe`.
 
-All files live in `%AppData%\PvPPractice\`:
+## First run and paths
 
-| Path | Purpose |
+- **Launcher files:** the folder chosen in the installer.
+- **State, logs and user files:** `%AppData%\PvPPractice\`
+  (`config.json`, `accounts.json`, `managed_files.json`, `logs\bootstrapper.log`,
+  `userfiles\skins`, `userfiles\backgrounds`).
+- **Minecraft game data:** `PvPPracticeData` on the fixed local drive with the
+  most free disk space (for example `D:\PvPPracticeData`). This path is saved in
+  `config.json` as `game_dir`.
+- **options.txt:** on the first modpack install (and every pack apply) the
+  launcher writes `narrator:0` and `onboardAccessibility:false`, so Minecraft
+  never shows the Narrator accessibility screen. Other option lines are kept.
+
+## What the launcher does
+
+1. **UI bridge:** the page posts `{action, reqId, data}` to C# with
+   `window.chrome.webview.postMessage`. `LauncherBridge.cs` answers with
+   `{type:"reply"}` and pushes `{type:"event"}` updates (state, install
+   progress, game phase, Google result). The window starts maximized with a
+   dark native titlebar.
+2. **Modpack sync (`PackSyncer.cs`):** fetches
+   `https://pvp-practice.pages.dev/launcher/pc-manifest.json`. When the site is
+   offline or returns an error and a pack is installed, it uses the installed
+   pack. When `installed_pack_version`, `installed_mc_version`,
+   `installed_fabric_version` and every core mod SHA hash match, it skips all
+   downloads. Downloads stream to a `.part` file with HTTP Range resume, 3
+   exponential retries, and `Simultaneous Downloads` from Settings (1-16,
+   default 2). `saves/`, `screenshots/`, `options.txt` and `tiers.txt` are never
+   written or removed by the pack sync.
+3. **Game launch (`GameRunner.cs`):** needs at least one account (Microsoft or
+   Local; Google linking is optional). Starts Minecraft with the RAM setting,
+   Fullscreen and Resolution from `config.json`. The **STOP (End Task)** button
+   kills the whole `java.exe` process tree (`Kill(entireProcessTree: true)`).
+   The `When Minecraft Starts` setting supports Hide & Restore (default), Close
+   Launcher (Low-End PC) and Keep Launcher Open.
+4. **Accounts (`AccountManager.cs`):** Microsoft account sign-in through
+   `CmlLib.Core.Auth.Microsoft` and unlimited Local accounts (offline UUID).
+   Each account stores `google_linked`, `skin`, `skin_path`, `cape` and
+   `custom_bg` in `accounts.json`.
+5. **Link with Google (`GoogleLinkService.cs`):** Google OAuth 2.0 with PKCE.
+   The link opens in the Preferred Login Browser (Chrome by default, fallback
+   System Default) and **Copy Link** puts it on the clipboard. Google returns to
+   the loopback listener `http://127.0.0.1:<port>/callback`.
+   The Google OAuth client must allow loopback redirect URIs. Optional
+   `google_client_id` / `google_client_secret` values in `pc-manifest.json`
+   override the defaults.
+6. **Leaderboard (`WebsiteSyncService.cs`):** reads the Cloudflare-cached JSON
+   from `https://pvp-practice-api.protonsir.workers.dev/api/leaderboard` (the
+   same data the website uses; `pvp-practice.pages.dev` returns the HTML page
+   for every path). Top 10 are shown; when the player's rank from
+   `/api/player/<IGN>` is outside Top 10, the pinned **Your Global Standing**
+   bar is shown. Responses are cached in memory for 5 minutes and tab switches
+   use the cache with no network calls. `pvp-practice.pages.dev` links open in
+   the preferred browser.
+7. **Mods (`ModrinthService.cs`):** real Modrinth v2 API filtered to
+   Minecraft 1.21.11 + Fabric (`mods`, `resourcepacks`, `shaders`). CurseForge
+   and local `.jar` uploads are blocked. All core modpack files are marked
+   `CORE` and `Protected`.
+8. **Looks:** the center carousel character uses a live WebGL `skinview3d`
+   viewer (25 degree 3/4 default view: `playerObject.rotation.y = -0.42`,
+   raised front-right camera, `IdleAnimation`, mouse-drag rotation). Side
+   characters and the Looks preview use cached skinview3d snapshots. Custom
+   `.png` skins (64x64 or 64x32) and 3D capes are stored per account.
+   `skinview3d`, Tailwind and Lucide are bundled locally under
+   `pc-bootstrapper/wwwroot/vendor` so the UI works offline.
+9. **Settings:** RAM slider, Fullscreen, Resolution, Launch Behavior,
+   Simultaneous Downloads, Red Dot Cursor, Hide Character Preview, Preferred
+   Login Browser, Send Diagnostic Report (redacted zip under
+   `diagnostics\`), Mod Health: Check And Repair + Undo Last Repair (backs up
+   damaged files to `repair-backup\`), Test Java Launch, Clear All Data (keeps
+   saves), and Uninstall Launcher (starts the Inno Setup uninstaller).
+
+## CLI flags (testing)
+
+| Flag | Purpose |
 | --- | --- |
-| `app\PvPPractice.exe` | Installed launcher |
-| `config.json` | `username`, `installed_pack_version`, `ram_mb`, `installed_mc_version`, `installed_fabric_version` |
-| `managed_files.json` | Pack version and the files the pack installed (used to clean stale files) |
-| `game\` | Minecraft folder (`mods`, `config`, `saves`, `versions`, `assets`, `libraries`, `runtime`) |
-| `logs\bootstrapper.log` | Timestamped log |
+| `--test-mrpack <path>` | Use a local `.mrpack` instead of the remote manifest |
+| `--force-sync` | Apply the pack even when it is already installed |
+| `--repair` | Re-run the Minecraft/Fabric/Java install |
+| `--self-test` | Scripted UI test: 0 accounts, Play lock, Local account, install, options.txt, Play/STOP lifecycle |
+| `--self-test-phase2` | Second-launch test: installed pack version skips downloads |
+| `--test-game <exe>` | Test helper: use this program as the "game" process (for example `ping.exe`) |
 
 ## Build locally
 
@@ -60,61 +106,11 @@ Needs the .NET 8 SDK on Windows.
 dotnet publish pc-bootstrapper/PvPPractice.csproj -c Release -r win-x64 --self-contained true -o publish
 ```
 
-The result is `publish\PvPPractice.exe` (single file, self-contained).
-
-GitHub Actions also builds it: `.github/workflows/build-pc.yml` runs on every
-push to `main` that changes `pc-bootstrapper/` and uploads the artifact
-`PvPPractice-win-x64` (`PvPPractice.exe`).
-
-## Test locally with a .mrpack file
-
-Use your local pack file before Cloudflare is ready:
+Optional installer (needs Inno Setup 6):
 
 ```powershell
-.\publish\PvPPractice.exe --test-mrpack "C:\Users\lenovo\Downloads\freebuff\PVP-Practice-7.5.4-PC.mrpack"
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\pvppractice.iss
 ```
 
-- With `--test-mrpack`, the launcher does not call `pc-manifest.json`. It reads
-  the Minecraft and Fabric versions from the `.mrpack` itself and downloads the
-  mods from the Modrinth CDN.
-- Add `--change-name` to show the username box again:
-  `PvPPractice.exe --change-name`.
-- Add `--force-sync` to apply the pack again even when the version matches.
-- Add `--repair` to re-run the Minecraft, Fabric and Java install.
-
-## Push a pack update (no exe rebuild)
-
-The exe reads `pc-manifest.json` every time it starts. To ship a new pack:
-
-1. Upload the new `.mrpack` to Cloudflare Pages (or R2) at
-   `https://pvp-practice.pages.dev/downloads/PVP-Practice-<version>-PC.mrpack`.
-2. Edit `manifest/pc-manifest.json`:
-
-   ```json
-   {
-     "pack_version": "7.5.5",
-     "minecraft_version": "1.21.11",
-     "fabric_loader_version": "0.20.1",
-     "mrpack_url": "https://pvp-practice.pages.dev/downloads/PVP-Practice-7.5.5-PC.mrpack",
-     "mrpack_sha256": ""
-   }
-   ```
-
-   `mrpack_sha256` is optional. To fill it, run
-   `Get-FileHash .\PVP-Practice-7.5.5-PC.mrpack -Algorithm SHA256` in PowerShell
-   and paste the hash (hex string).
-3. Upload it as `launcher/pc-manifest.json` on Cloudflare Pages, so it is served
-   at `https://pvp-practice.pages.dev/launcher/pc-manifest.json`.
-
-Players just open the launcher again. It downloads only the changed mods and
-removes old managed files. Saved worlds, screenshots, `options.txt` and
-`tiers.txt` stay as they are.
-
-## Notes
-
-- Mods are not bundled in the exe. They are downloaded at runtime from their
-  official Modrinth CDN URLs. Only the small `.mrpack` (mod index, the
-  PVP-Practice jar and config overrides) is hosted on Cloudflare.
-- `pc-bootstrapper/Assets/app.ico` is a placeholder icon. Replace it with the
-  final `.ico` and rebuild.
-- The PVP-Practice mod creates the single-player lobby/world on first join.
+GitHub Actions (`.github/workflows/build-pc.yml`) publishes `PvPPractice.exe`,
+builds the installer, and uploads both artifacts.
