@@ -1584,19 +1584,19 @@
     var busy = pid ? state.modBusy[pid] : null;
     if (d.core) {
       btn.disabled = true;
-      btn.className = 'px-5 py-2 rounded-xl btn-emerald text-xs font-bold opacity-90 cursor-default min-w-[140px]';
-      btn.textContent = '\u2713 Core Installed';
+      btn.className = 'px-2 py-2 text-xs font-semibold text-[#2fc96b] bg-transparent border-0 cursor-default';
+      btn.textContent = '\u2713 Installed';
     } else if (busy) {
       btn.disabled = true;
-      btn.className = 'px-5 py-2 rounded-xl btn-ghost-pvp text-xs font-bold opacity-90 cursor-wait min-w-[140px]';
+      btn.className = 'px-5 py-2 rounded-xl btn-ghost-pvp text-xs font-bold opacity-90 cursor-wait min-w-[120px]';
       btn.textContent = busy.mode === 'removing' ? 'Removing...' : ('Installing ' + Math.round(busy.pct || 0) + '%');
     } else if (d.installed) {
       btn.disabled = false;
-      btn.className = 'px-5 py-2 rounded-xl btn-emerald text-xs font-bold cursor-pointer min-w-[140px]';
-      btn.textContent = '\u2713 Installed (Remove)';
+      btn.className = 'px-4 py-2 rounded-xl bg-[#e5394f]/15 hover:bg-[#e5394f] text-[#ff6b7d] hover:text-white border border-[#e5394f]/45 text-xs font-bold cursor-pointer transition min-w-[110px]';
+      btn.textContent = 'Remove';
     } else {
       btn.disabled = false;
-      btn.className = 'px-5 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer min-w-[140px]';
+      btn.className = 'px-5 py-2 rounded-xl btn-crimson text-xs font-bold cursor-pointer min-w-[120px]';
       btn.textContent = 'Install';
     }
     updateModDetailProgress();
@@ -1912,13 +1912,15 @@
     renderModInstallBanner();
 
     var installedAll = [].concat(state.modsCore || [], state.modsExtra || []);
+    var installedInCat = installedAll.filter(function (m) {
+      return (m.cat || 'mods') === state.modCategory;
+    });
     var countEl = $('installedModCount');
-    if (countEl) countEl.textContent = installedAll.length;
+    if (countEl) countEl.textContent = installedInCat.length;
 
     var items = [];
     if (state.onlyInstalledMods) {
-      items = installedAll.filter(function (m) {
-        if (m.cat && m.cat !== state.modCategory) return false;
+      items = installedInCat.filter(function (m) {
         if (q && (m.name || '').toLowerCase().indexOf(q) < 0 && (m.desc || '').toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
@@ -1959,13 +1961,18 @@
       var busy = state.modBusy[pid];
       var actionHtml = '';
       if (m.core) {
-        actionHtml = '<span class="px-3 py-1 rounded-lg bg-[#2fc96b]/15 text-[#2fc96b] text-[11px] font-bold border border-[#2fc96b]/35">&#10003; Installed</span>';
+        actionHtml = '<span class="text-xs font-semibold text-[#2fc96b] inline-flex items-center gap-1">&#10003; Installed</span>';
       } else if (busy) {
         var pctTxt = busy.mode === 'removing' ? 'Removing...' : ('Installing ' + Math.round(busy.pct || 0) + '%');
         actionHtml = '<button disabled data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#182236] text-white border border-[#e5394f]/55 flex items-center gap-1.5 cursor-wait">' +
           '<span class="w-3 h-3 rounded-full border-2 border-[#e5394f] border-t-transparent animate-spin inline-block"></span>' + esc(pctTxt) + '</button>';
+      } else if (m.installed) {
+        actionHtml = '<div class="flex items-center gap-2.5">' +
+          '<span class="text-xs font-semibold text-[#2fc96b]">&#10003; Installed</span>' +
+          '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#e5394f]/15 hover:bg-[#e5394f] text-[#ff6b7d] hover:text-white border border-[#e5394f]/40 cursor-pointer transition">Remove</button>' +
+          '</div>';
       } else {
-        actionHtml = '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ' + (m.installed ? 'btn-emerald' : 'btn-crimson') + '">' + (m.installed ? '&#10003; Installed' : 'Install') + '</button>';
+        actionHtml = '<button data-mod-id="' + esc(m.id) + '" class="toggle-mod-btn px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition btn-crimson">Install</button>';
       }
       return '<div data-card-mod-id="' + esc(m.id) + '" class="mod-card pvp-card p-3.5 flex flex-col justify-between gap-3 hover:border-[#3a4b6e] hover:-translate-y-0.5 transition duration-200 cursor-pointer">' +
         '<div class="flex items-start gap-3">' +
