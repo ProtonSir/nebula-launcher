@@ -910,9 +910,12 @@ public sealed class LauncherBridge : IDisposable
         LeaderboardData data = await _site.GetLeaderboardAsync(filter, CancellationToken.None);
         Account? active = _accounts.Active;
         PlayerStanding? my = active != null ? await _site.GetPlayerAsync(active.Name, CancellationToken.None) : null;
-        bool inTop = false;
-        if (my != null && active != null)
-            inTop = data.Entries.Any(e => e.Rank == my.Rank && e.Name.Equals(active.Name, StringComparison.OrdinalIgnoreCase));
+        LeaderboardEntry? topMatch = active != null
+            ? data.Entries.FirstOrDefault(e => e.Name.Equals(active.Name, StringComparison.OrdinalIgnoreCase))
+            : null;
+        bool inTop = my != null && topMatch != null && topMatch.Rank == my.Rank;
+        string resolvedUuid = !string.IsNullOrWhiteSpace(my?.Uuid) ? my!.Uuid : (topMatch?.Uuid ?? "");
+        string resolvedSkin = !string.IsNullOrWhiteSpace(my?.Skin) ? my!.Skin : (topMatch?.Skin ?? "");
 
         return new
         {
@@ -935,8 +938,8 @@ public sealed class LauncherBridge : IDisposable
             {
                 rank = my.Rank,
                 name = active.Name,
-                uuid = my.Uuid,
-                skin = my.Skin,
+                uuid = resolvedUuid,
+                skin = resolvedSkin,
                 points = my.Points,
                 tier = my.Tier,
                 rankTitle = my.Tier,

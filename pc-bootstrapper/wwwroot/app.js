@@ -1647,14 +1647,38 @@
     return id ? ('https://mc-heads.net/avatar/' + encodeURIComponent(id) + '/' + sz) : '';
   }
 
-  function getCachedMyStanding(acc) {
-    if (!acc) return null;
+  function findLeaderboardEntryFor(acc) {
+    if (!acc || !acc.name) return null;
+    var target = acc.name.toLowerCase();
     var keys = [state.lbFilter, 'overall', 'today', 'weekly'];
     for (var i = 0; i < keys.length; i++) {
       var d = state.lbCache[keys[i]];
-      if (d && d.my && d.my.name && d.my.name.toLowerCase() === acc.name.toLowerCase()) return d.my;
+      if (d && Array.isArray(d.entries)) {
+        for (var j = 0; j < d.entries.length; j++) {
+          var e = d.entries[j];
+          if (e && e.name && e.name.toLowerCase() === target) return e;
+        }
+      }
     }
     return null;
+  }
+
+  function getCachedMyStanding(acc) {
+    if (!acc || !acc.name) return null;
+    var target = acc.name.toLowerCase();
+    var keys = [state.lbFilter, 'overall', 'today', 'weekly'];
+    for (var i = 0; i < keys.length; i++) {
+      var d = state.lbCache[keys[i]];
+      if (d && d.my && d.my.name && d.my.name.toLowerCase() === target) return d.my;
+    }
+    return null;
+  }
+
+  function resolveAvatarSkinAndUuid(acc, primaryObj) {
+    var entry = findLeaderboardEntryFor(acc);
+    var skin = (primaryObj && primaryObj.skin) || (entry && entry.skin) || '';
+    var uuid = (primaryObj && primaryObj.uuid) || (entry && entry.uuid) || '';
+    return { skin: skin, uuid: uuid };
   }
 
   function avatarImgHtml(name, uuid, skin, size, cls) {
@@ -1681,9 +1705,14 @@
       state.lbPending[filter] = false;
       state.lbCache[filter] = data || { status: 'offline', entries: [], my: null };
       var acc = getActiveAccount();
-      if (acc && data && data.my) {
-        renderAvatarInto($('topAvatarInitial'), acc.name, data.my.uuid, data.my.skin, 64);
-        renderAvatarInto($('ddAvatarInitial'), acc.name, data.my.uuid, data.my.skin, 64);
+      if (acc) {
+        var myMatch = (data && data.my && data.my.name && data.my.name.toLowerCase() === acc.name.toLowerCase()) ? data.my : getCachedMyStanding(acc);
+        var av = resolveAvatarSkinAndUuid(acc, myMatch);
+        if (av.skin || av.uuid) {
+          renderAvatarInto($('topAvatarInitial'), acc.name, av.uuid, av.skin, 64);
+          renderAvatarInto($('ddAvatarInitial'), acc.name, av.uuid, av.skin, 64);
+          renderAvatarInto($('profAvatar'), acc.name, av.uuid, av.skin, 96);
+        }
       }
       if (filter === state.lbFilter) renderRightPanel();
       else renderLeaderboard();
@@ -1796,8 +1825,11 @@
   function renderProfile(acc) {
     $('profName').textContent = acc.name;
     var data = state.lbCache[state.lbFilter];
-    var my = (data && data.my) ? data.my : getCachedMyStanding(acc);
-    renderAvatarInto($('profAvatar'), acc.name, my && my.uuid, my && my.skin, 96);
+    var my = (data && data.my && data.my.name && data.my.name.toLowerCase() === acc.name.toLowerCase())
+      ? data.my
+      : getCachedMyStanding(acc);
+    var av = resolveAvatarSkinAndUuid(acc, my);
+    renderAvatarInto($('profAvatar'), acc.name, av.uuid, av.skin, 96);
     var rankTitleEl = $('profRankTitle');
     if (rankTitleEl) rankTitleEl.textContent = my ? (my.rankTitle || my.tier || 'Unranked') : 'Unranked';
     var stats = document.querySelectorAll('#rightPanelProfile .grid.grid-cols-3 .font-display');
